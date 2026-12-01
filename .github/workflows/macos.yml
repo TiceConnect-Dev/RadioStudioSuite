@@ -1,0 +1,89 @@
+name: Application macOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Compiler l’interface
+        run: |
+          npm ci
+          npm run build -w @ticeconnect/playout
+          npm test -w @ticeconnect/playout
+      - name: Compiler l’agent audio
+        shell: bash
+        run: |
+          brew install gstreamer pkgconf
+          export RUSTFLAGS="-Clink-arg=-Wl,-rpath,$(brew --prefix gstreamer)/lib -Clink-arg=-Wl,-rpath,$(brew --prefix glib)/lib"
+          cargo build --release --locked --manifest-path engine/Cargo.toml
+          python3 engine/test_audio.py engine/target/release/ticeconnect-audio
+      - name: Créer l’application macOS
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          stage="$(mktemp -d)"
+          cp package.json package-lock.json "$stage/"
+          mkdir -p "$stage/apps/playout"
+          cp -R apps/playout/package.json apps/playout/src apps/playout/dist "$stage/apps/playout/"
+          npm ci --prefix "$stage" --workspace @ticeconnect/playout --omit=dev
+          mv "$stage/node_modules" "$stage/apps/playout/node_modules"
+          rm -f "$stage/apps/playout/node_modules/@ticeconnect/playout"
+          electron_version="$(node -p "require('./node_modules/electron/package.json').version")"
+          ./node_modules/.bin/electron-packager "$stage/apps/playout" "TiceConnect Playout" \
+            --platform=darwin --arch="$TARGET_ARCH" --electron-version="$electron_version" \
+            --app-bundle-id=fr.ticeconnect.radiostudiosuite.playout --no-prune \
+            --extra-resource="$PWD/engine/target/release/ticeconnect-audio" --out="$stage/bundles"
+          app="$stage/bundles/TiceConnect Playout-darwin-$TARGET_ARCH/TiceConnect Playout.app"
+          test -x "$app/Contents/Resources/ticeconnect-audio"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          mkdir -p artifacts
+          ditto -c -k --sequesterRsrc --keepParent "$app" "artifacts/TiceConnect-Playout-macOS-$TARGET_ARCH.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: artifacts/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloads
+          merge-multiple: true
+      - name: Publier la préversion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="macos-preview-${GITHUB_SHA:0:7}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" downloads/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" downloads/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --title "TiceConnect Playout · Aperçu macOS" \
+              --notes "Choisir arm64 pour Apple Silicon ou x64 pour Intel. Runtime requis : brew install gstreamer. Décompresser l’archive et glisser TiceConnect Playout dans Applications. Préversion non notariée. Le moteur intégré utilise la sortie audio par défaut."
+          fi

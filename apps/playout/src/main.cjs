@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const { basename, extname, join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { sendCommand } = require('./agent.cjs');
+const { startManagedAgent } = require('./managed-agent.cjs');
 const { extensions, readLibrary, importTracks, removeTrack } = require('./library.cjs');
 
 const page = join(__dirname, 'index.html');
@@ -11,6 +12,8 @@ const clockUrl = pathToFileURL(clockPage).href;
 let clockWindow;
 const port = Number(process.env.RADIO_AGENT_PORT || 17652);
 const token = process.env.RADIO_AGENT_TOKEN || '';
+let managedStartup;
+let shuttingDown = false;
 const decks = new Set(['a', 'b', 'cue']);
 const libraryDatabase = () => join(app.getPath('userData'), 'library.json');
 const audioFilter = [{ name: 'Fichiers audio', extensions }];
@@ -33,7 +36,15 @@ function register(channel, handler, allowedPage = pageUrl) {
   });
 }
 
-function callAgent(command) {
+async function callAgent(command) {
+  if (app.isPackaged && !token) {
+    managedStartup ??= startManagedAgent(join(process.resourcesPath, 'ticeconnect-audio'));
+    try {
+      return await sendCommand((await managedStartup).connection, command);
+    } catch (error) {
+      throw new Error(`Agent audio intégré : ${error.message}`);
+    }
+  }
   if (!Number.isInteger(port) || port < 1 || port > 65_535 || token.length < 32) {
     throw new Error('Vérifier RADIO_AGENT_PORT et RADIO_AGENT_TOKEN.');
   }
@@ -171,6 +182,13 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => process.argv.includes('--clock') ? openClock() : openWindow());
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) openWindow();
+  });
+  app.on('before-quit', event => {
+    if (!managedStartup || shuttingDown) return;
+    event.preventDefault();
+    shuttingDown = true;
+    managedStartup.then(agent => agent.stop()).catch(error => console.error(error.message))
+      .finally(() => app.quit());
   });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

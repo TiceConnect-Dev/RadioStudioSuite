@@ -21,3 +21,5 @@ L’[horloge de studio](docs/clock.md) suit le moteur local dans une fenêtre pl
 Importer et rechercher les fichiers de studio dans la [médiathèque locale](docs/library.md).
 
 Envoyer le bus programme vers un serveur de test avec l’[encodeur Icecast](docs/encoder.md).
+
+Installer la [préversion macOS](docs/macos.md) pour accéder à Playout, au cartouchier, à la médiathèque et à l’horloge depuis Applications.

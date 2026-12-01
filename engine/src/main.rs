@@ -24,6 +24,7 @@ struct Job {
 #[derive(Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum Output {
+    System,
     Wave { path: PathBuf },
     Device { name: String },
 }
@@ -160,6 +161,7 @@ impl Mix {
             .by_name("tail")
             .context("Sortie du mixeur absente")?;
         let sink = match output {
+            Output::System => gst::ElementFactory::make("autoaudiosink").build()?,
             Output::Device { name } => devices
                 .context("Inventaire audio indisponible")?
                 .sink(name)?,
