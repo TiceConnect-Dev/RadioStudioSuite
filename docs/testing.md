@@ -4,6 +4,6 @@
 
 Le test de [lecture audio](audio-engine.md) mesure les sorties WAV produites par GStreamer. La validation matérielle et celle des encodeurs se font séparément sur les systèmes et équipements cibles.
 
-Après compilation Rust, lancer `python3 engine/test_agent.py engine/target/debug/ticeconnect-audio` pour tester les commandes, les erreurs, le secours et l’isolation de la préécoute sur deux sorties WAV.
+Après compilation Rust, lancer `python3 engine/test_agent.py engine/target/debug/ticeconnect-audio` pour tester les commandes, les erreurs, l’ordre du conducteur automatique, le secours et l’isolation de la préécoute sur deux sorties WAV.
 
 `npm test -w @ticeconnect/playout` couvre le transport local de Playout, dont le découpage des réponses et les refus de l’agent. Le parcours de bureau se vérifie avec un agent en mode WAV et deux fichiers distincts. Importer et réordonner les titres, lancer le premier sur A et le second en préécoute, fermer puis rouvrir Playout. Vérifier le maintien de la lecture, la persistance du conducteur et l’isolation des deux signaux.

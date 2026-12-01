@@ -3,6 +3,7 @@ use anyhow::{ensure, Context, Result};
 use gstreamer::prelude::*;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -49,6 +50,9 @@ const DECK_CHANNELS: [&str; 3] = ["deck-a", "deck-b", "cue"];
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    AutoStart { paths: Vec<PathBuf> },
+    AutoSkip { sequence: u64 },
+    AutoStop,
     Play { deck: Deck, path: PathBuf },
     Stop { deck: Deck },
     Gain { deck: Deck, gain: f64 },
@@ -68,15 +72,17 @@ struct Pending {
     reply: SyncSender<Value>,
 }
 
+const MAX_REQUEST_BYTES: usize = 262_144;
+
 fn serve(stream: &mut TcpStream, token: &str, inbox: &SyncSender<Pending>) -> Result<bool> {
     stream.set_read_timeout(Some(Duration::from_secs(2)))?;
     stream.set_write_timeout(Some(Duration::from_secs(2)))?;
     let mut line = Vec::new();
     BufReader::new(&mut *stream)
-        .take(16_385)
+        .take((MAX_REQUEST_BYTES + 1) as u64)
         .read_until(b'\n', &mut line)?;
     ensure!(
-        line.len() <= 16_384 && line.ends_with(b"\n"),
+        line.len() <= MAX_REQUEST_BYTES && line.ends_with(b"\n"),
         "Requête incomplète ou trop longue"
     );
     let request: Request = serde_json::from_slice(&line).context("Commande JSON invalide")?;
@@ -189,10 +195,51 @@ impl Slot {
     }
 }
 
+#[derive(Default)]
+struct Automation {
+    state: AutoState,
+    queue: VecDeque<PathBuf>,
+    current: Option<usize>,
+    sequence: u64,
+    next_deck: usize,
+    skipped: usize,
+    last_error: Option<String>,
+}
+
+#[derive(Default, PartialEq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum AutoState {
+    #[default]
+    Idle,
+    Running,
+    Completed,
+    Stopped,
+}
+
+impl Automation {
+    fn snapshot(&self) -> Value {
+        json!({
+            "state": self.state,
+            "remaining": self.queue.len(),
+            "deck": self.current.map(|current| if current == 0 { "a" } else { "b" }),
+            "sequence": self.current.map(|_| self.sequence),
+            "next": self.queue.front(),
+            "skipped": self.skipped,
+            "last_error": self.last_error,
+        })
+    }
+
+    fn failure(&mut self, path: &std::path::Path, error: &str) {
+        self.skipped += 1;
+        self.last_error = Some(format!("{} : {error}", path.display()));
+    }
+}
+
 struct Agent {
     program: Mix,
     headphones: Option<Mix>,
     slots: [Slot; 3],
+    automation: Automation,
     levels: Map<String, Value>,
     fallback_path: Option<PathBuf>,
     fallback: Slot,
@@ -211,12 +258,61 @@ impl Agent {
                         "cue": self.slots[2].snapshot(),
                     },
                     "levels": self.levels,
+                    "automation": self.automation.snapshot(),
                     "cue_available": self.headphones.is_some(),
                     "headphones_error": self.headphones_error,
                     "fallback": self.fallback_path.as_ref().map(|_| self.fallback.snapshot()),
                 }))
             }
+            Command::AutoStart { paths } => {
+                ensure!(
+                    (1..=500).contains(&paths.len()),
+                    "Le conducteur doit contenir de 1 à 500 titres"
+                );
+                ensure!(
+                    paths.iter().all(|path| !path.as_os_str().is_empty()),
+                    "Chemin audio vide"
+                );
+                ensure!(
+                    self.automation.state != AutoState::Running
+                        && self.slots[..2].iter().all(|slot| slot.playback.is_none()),
+                    "Les deux lecteurs programme doivent être libres"
+                );
+                self.automation = Automation {
+                    state: AutoState::Running,
+                    queue: paths.into(),
+                    sequence: self.automation.sequence,
+                    ..Default::default()
+                };
+            }
+            Command::AutoSkip { sequence } => {
+                ensure!(
+                    self.automation.state == AutoState::Running,
+                    "Diffusion automatique inactive"
+                );
+                ensure!(
+                    sequence == self.automation.sequence,
+                    "Le titre automatique a changé"
+                );
+                let current = self
+                    .automation
+                    .current
+                    .take()
+                    .context("Aucun titre automatique en cours")?;
+                self.slots[current] = Slot::default();
+                self.automation.next_deck = 1 - current;
+            }
+            Command::AutoStop => {
+                ensure!(
+                    self.automation.state == AutoState::Running,
+                    "Diffusion automatique inactive"
+                );
+                self.automation.queue.clear();
+                self.automation.current = None;
+                self.automation.state = AutoState::Stopped;
+            }
             Command::Play { deck, path } => {
+                self.ensure_manual_deck(deck)?;
                 ensure!(
                     !matches!(deck, Deck::Cue) || self.headphones.is_some(),
                     "Sortie de préécoute indisponible"
@@ -228,7 +324,10 @@ impl Agent {
                 );
                 self.slots[index].start(path, DECK_CHANNELS[index], deck.max_gain())?;
             }
-            Command::Stop { deck } => self.slots[deck.index()] = Slot::default(),
+            Command::Stop { deck } => {
+                self.ensure_manual_deck(deck)?;
+                self.slots[deck.index()] = Slot::default();
+            }
             Command::Gain { deck, gain } => {
                 ensure!((0.0..=1.0).contains(&gain), "Gain hors plage");
                 let playback = self.slots[deck.index()]
@@ -247,6 +346,45 @@ impl Agent {
             }
         }
         Ok(json!({"ok": true}))
+    }
+
+    fn ensure_manual_deck(&self, deck: Deck) -> Result<()> {
+        ensure!(
+            matches!(deck, Deck::Cue) || self.automation.state != AutoState::Running,
+            "Les lecteurs programme sont pilotés par le conducteur automatique"
+        );
+        Ok(())
+    }
+
+    fn update_automation(&mut self) {
+        let automation = &mut self.automation;
+        if automation.state != AutoState::Running {
+            return;
+        }
+        if let Some(current) = automation.current {
+            let slot = &self.slots[current];
+            if slot.playback.is_some() {
+                return;
+            }
+            if let (Some(path), Some(error)) = (&slot.path, &slot.error) {
+                automation.failure(path, error);
+            } else {
+                automation.next_deck = 1 - current;
+            }
+            automation.current = None;
+        }
+        let Some(path) = automation.queue.pop_front() else {
+            automation.state = AutoState::Completed;
+            return;
+        };
+        let index = automation.next_deck;
+        match self.slots[index].start(path.clone(), DECK_CHANNELS[index], 0.5) {
+            Ok(()) => {
+                automation.sequence += 1;
+                automation.current = Some(index);
+            }
+            Err(error) => automation.failure(&path, &error.to_string()),
+        }
     }
 
     fn update_fallback(&mut self) {
@@ -293,6 +431,7 @@ impl Agent {
             for slot in &mut self.slots {
                 slot.update();
             }
+            self.update_automation();
             self.update_fallback();
             match inbox.recv_timeout(Duration::from_millis(10)) {
                 Ok(request) => {
@@ -340,6 +479,7 @@ pub fn run(config: Config) -> Result<()> {
             .map(|output| Mix::new(&DECK_CHANNELS[2..], output, devices.as_ref()))
             .transpose()?,
         slots: Default::default(),
+        automation: Automation::default(),
         levels: Map::new(),
         fallback_path: config.fallback,
         fallback: Slot::default(),

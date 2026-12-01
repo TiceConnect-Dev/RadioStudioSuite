@@ -50,6 +50,19 @@ register('playout:stop', (_, deck) => {
   if (!decks.has(deck)) throw new Error('Lecteur invalide.');
   return callAgent({ command: 'stop', deck });
 });
+register('playout:auto-start', (_, paths) => {
+  if (!Array.isArray(paths) || paths.length < 1 || paths.length > 500 ||
+      paths.some(path => typeof path !== 'string' || path.length === 0 || path.length > 8192)) {
+    throw new Error('Choisissez un conducteur de 1 à 500 fichiers.');
+  }
+  return callAgent({ command: 'auto_start', paths });
+});
+register('playout:auto-skip', (_, sequence) => {
+  if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Titre automatique invalide.');
+  return callAgent({ command: 'auto_skip', sequence });
+});
+register('playout:auto-stop', () => callAgent({ command: 'auto_stop' }));
+
 function openWindow() {
   const window = new BrowserWindow({
     title: 'TiceConnect · Playout',

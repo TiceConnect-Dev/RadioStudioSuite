@@ -132,3 +132,17 @@ tr.selected td { background: #203834; color: #d5f8ee; }
   .deck-actions button { padding-inline: 7px; }
   .studio-footer { padding-inline: 16px; }
 }
+
+.automation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: #171d23;
+}
+.automation-summary { flex: 1; min-width: 160px; }
+.automation-summary > span { display: block; color: var(--muted); font-size: .83rem; overflow-wrap: anywhere; }
+.automation-summary > span.deck-error { color: #ffb6a1; }

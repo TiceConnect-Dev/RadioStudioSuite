@@ -1,6 +1,6 @@
 # Playout
 
-Playout est le poste de diffusion manuelle de TiceConnect Radio Suite. Il pilote l’[agent audio local](local-agent.md) du poste et affiche les positions, durées et niveaux mesurés par GStreamer. Le conducteur est sauvegardé dans le profil local de Playout.
+Playout est le poste de diffusion manuelle et automatique de TiceConnect Radio Suite. Il pilote l’[agent audio local](local-agent.md) du poste et affiche les positions, durées et niveaux mesurés par GStreamer. Le conducteur est sauvegardé dans le profil local de Playout.
 
 ## Démarrer en développement
 
@@ -23,7 +23,13 @@ Electron télécharge son exécutable au premier lancement si nécessaire. Sous 
 
 Fermer ou relancer Playout laisse l’agent continuer son travail. À la réouverture, les lecteurs affichent le dernier état reçu de l’agent. L’indicateur de programme décrit l’état du moteur local. Le futur encodeur devra confirmer la diffusion vers la station.
 
-Cette première version fonctionne en diffusion manuelle sur un poste. La lecture automatique du conducteur, les formes d’onde, les fondus pilotés depuis Playout et la synchronisation avec les autres postes restent à développer.
+## Enchaîner le conducteur
+
+Quand A et B sont libres, **Lancer le conducteur** place une copie de la liste dans l’agent. Celui-ci joue les titres dans l’ordre et alterne entre A et B. Le titre suivant s’affiche dans Playout, même après réouverture de la fenêtre. La préécoute reste disponible pendant la diffusion automatique.
+
+**Passer le titre** arrête le titre en cours et avance dans la file. **Reprendre en manuel** libère les commandes A et B en laissant le titre en cours jouer. Les modifications du conducteur local s’appliquent au prochain lancement. Si un fichier est absent ou illisible, l’agent le signale et passe au suivant.
+
+Les enchaînements se font en fin de fichier. La file active est conservée en mémoire de l’agent. Les formes d’onde, les fondus pilotés depuis Playout, la restauration après redémarrage de l’agent et la synchronisation entre postes restent à développer.
 
 ## Choix technique
 

@@ -3,7 +3,7 @@ const { createConnection } = require('node:net');
 function sendCommand({ port, token }, command) {
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify({ ...command, token }) + '\n';
-    if (Buffer.byteLength(payload) > 16_384) {
+    if (Buffer.byteLength(payload) > 262_144) {
       reject(new Error('La commande dépasse la taille maximale de l’agent.'));
       return;
     }

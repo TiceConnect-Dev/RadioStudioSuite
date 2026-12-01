@@ -9,3 +9,4 @@
 - Moteur local Rust/GStreamer avec deux lecteurs, fondu, préécoute, vumètres et test sur signaux stéréo réels.
 - Agent audio local autonome avec contrôle des lecteurs, reprise de session client et fichier de secours.
 - Premier poste Playout de bureau, avec conducteur manuel persistant et contrôle des lecteurs, de la préécoute et des niveaux réels.
+- Enchaînement automatique du conducteur dans l’agent, avec saut de titre, retour en manuel et signalement des fichiers illisibles.

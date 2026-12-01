@@ -9,16 +9,38 @@ import sys
 import tempfile
 import time
 
-from test_audio import A, B, CUE, amplitude, generate, read_stereo
+from test_audio import A, B, CUE, RATE, amplitude, generate, read_stereo
 
 FALLBACK = 1170
+AUTO_A, AUTO_B = 1430, 1740
+
+
+def wait_for_status(request, condition):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        status = request("status")
+        if condition(status):
+            return status
+        time.sleep(.025)
+    raise AssertionError(f"État attendu absent : {status}")
+
+
+def signal_windows(samples, frequency, minimum):
+    step = RATE // 10
+    return [
+        index / 10
+        for index in range(len(samples) // step - 1)
+        if amplitude(samples, index / 10, (index + 2) / 10, frequency) > minimum
+    ]
 
 
 def verify(binary, folder):
     config = folder / "agent.json"
-    files = {name: folder / (name + ".wav") for name in ("a", "b", "cue", "fallback", "program", "headphones")}
+    files = {name: folder / (name + ".wav") for name in ("a", "b", "cue", "fallback", "auto_a", "auto_b", "program", "headphones")}
     for name, frequency in (("a", A), ("b", B), ("cue", CUE), ("fallback", FALLBACK)):
         generate(files[name], frequency, 4)
+    generate(files["auto_a"], AUTO_A, 1.2)
+    generate(files["auto_b"], AUTO_B, 1.2)
     config.write_text(json.dumps({
         "port": 0,
         "fallback": str(files["fallback"]),
@@ -76,6 +98,40 @@ def verify(binary, folder):
             assert request("stop", deck=deck)["ok"]
         time.sleep(.65)
         assert request("status")["fallback"]["state"] == "playing"
+        assert not request("auto_start", paths=[])["ok"]
+        assert request("auto_start", paths=[
+            str(files["auto_a"]), str(folder / "absent.wav"), str(corrupt), str(files["auto_b"]),
+        ])["ok"]
+        first_auto = wait_for_status(request, lambda status: status["decks"]["a"]["state"] == "playing")
+        assert first_auto["automation"]["remaining"] == 3
+        assert first_auto["automation"]["deck"] == "a"
+        assert not request("play", deck="b", path=str(files["b"]))["ok"]
+        assert not request("stop", deck="a")["ok"]
+        # No client remains connected while the first track ends.
+        time.sleep(.4)
+        later_auto = wait_for_status(request, lambda status: status["decks"]["a"]["position_ms"] is not None
+                                     and status["decks"]["a"]["position_ms"] > (first_auto["decks"]["a"]["position_ms"] or 0))
+        assert later_auto["automation"]["state"] == "running"
+        second_auto = wait_for_status(request, lambda status: status["decks"]["b"]["state"] == "playing")
+        assert second_auto["automation"]["skipped"] == 2
+        assert "corrupt.wav" in second_auto["automation"]["last_error"]
+        wait_for_status(request, lambda status: status["automation"]["state"] == "completed")
+        wait_for_status(request, lambda status: status["fallback"]["state"] == "playing"
+                        and (status["fallback"]["position_ms"] or 0) > 550)
+
+        assert request("auto_start", paths=[str(files[name]) for name in ("a", "b", "a")])["ok"]
+        next_run = wait_for_status(request, lambda status: status["decks"]["a"]["state"] == "playing")
+        sequence = next_run["automation"]["sequence"]
+        assert not request("auto_skip", sequence=first_auto["automation"]["sequence"])["ok"]
+        assert request("auto_skip", sequence=sequence)["ok"]
+        wait_for_status(request, lambda status: status["decks"]["b"]["state"] == "playing")
+        assert not request("auto_skip", sequence=sequence)["ok"]
+        assert request("auto_stop")["ok"]
+        manual = request("status")
+        assert manual["automation"]["state"] == "stopped"
+        assert manual["automation"]["remaining"] == 0
+        assert manual["decks"]["b"]["state"] == "playing"
+        assert request("stop", deck="b")["ok"]
         assert request("shutdown")["ok"]
         assert process.wait(timeout=12) == 0
     finally:
@@ -84,17 +140,27 @@ def verify(binary, folder):
             process.wait(timeout=5)
 
     for program, headphones in zip(read_stereo(files["program"]), read_stereo(files["headphones"])):
-        assert amplitude(program, .31, .56, FALLBACK) > 2500
-        assert amplitude(program, 1.13, 1.48, FALLBACK) < 80
-        assert amplitude(program, 1.13, 1.48, A) > 2500
-        assert amplitude(program, 1.13, 1.48, B) > 2500
-        assert amplitude(program, 1.13, 1.48, CUE) < 80
-        assert amplitude(headphones, 1.13, 1.48, CUE) > 5000
-        assert amplitude(headphones, 1.13, 1.48, A) < 80
-        assert amplitude(headphones, 1.13, 1.48, B) < 80
+        fallback = signal_windows(program, FALLBACK, 2500)
+        first_auto = signal_windows(program, AUTO_A, 2500)
+        second_auto = signal_windows(program, AUTO_B, 2500)
+        assert fallback and first_auto and second_auto
+        assert fallback[0] < first_auto[0] < second_auto[0] < fallback[-1], (fallback, first_auto, second_auto)
+        a = set(signal_windows(program, A, 2500))
+        b = set(signal_windows(program, B, 2500))
+        cue = set(signal_windows(headphones, CUE, 5000))
+        simultaneous = a & b & cue
+        assert simultaneous, "Les trois lecteurs doivent produire un signal simultanément"
+        stable = [start for start in simultaneous if round(start - .1, 1) in simultaneous
+                  and round(start + .1, 1) in simultaneous]
+        assert stable, "Le signal de préécoute doit être mesurable hors transition"
+        for start in stable:
+            assert amplitude(program, start, start + .2, CUE) < 80
+            for frequency in (A, B, AUTO_A, AUTO_B):
+                assert amplitude(headphones, start, start + .2, frequency) < 80
+
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         verify(Path(sys.argv[1]).resolve(), Path(directory))
-    print("Agent local, reprise client, mixage et isolation de la préécoute vérifiés.")
+    print("Agent local, conducteur automatique, secours et isolation de la préécoute vérifiés.")

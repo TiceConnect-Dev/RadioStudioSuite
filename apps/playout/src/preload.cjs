@@ -11,4 +11,7 @@ contextBridge.exposeInMainWorld('playout', {
   status: () => invoke('playout:status'),
   play: (deck, path) => invoke('playout:play', deck, path),
   stop: deck => invoke('playout:stop', deck),
+  autoStart: paths => invoke('playout:auto-start', paths),
+  autoSkip: sequence => invoke('playout:auto-skip', sequence),
+  autoStop: () => invoke('playout:auto-stop'),
 });

@@ -151,12 +151,11 @@ function App() {
     updateConductor(reordered);
   }
 
-  async function run(deck, command) {
+  async function runCommand(action) {
     setBusy(true);
     setActionError('');
     try {
-      if (command === 'play') await controls.play(deck, selected.path);
-      else await controls.stop(deck);
+      await action();
       setSnapshot(await controls.status());
     } catch (error) {
       setActionError(error.message);
@@ -166,6 +165,11 @@ function App() {
   }
 
   const online = snapshot !== null;
+  const automation = snapshot?.automation;
+  const automatic = automation?.state === 'running';
+  const canStart = Boolean(automation && !automatic && !busy && conductor.length &&
+    !['a', 'b'].some(id => active(snapshot.decks[id])));
+  const nextTitle = automation?.next?.split(/[/\\]/).pop();
   const programPlaying = ['a', 'b'].some(id => snapshot?.decks[id]?.state === 'playing') ||
     snapshot?.fallback?.state === 'playing';
 
@@ -190,7 +194,9 @@ function App() {
         {readers.map(reader => <Deck key={reader.id} reader={reader}
           state={snapshot?.decks[reader.id]} selected={selected} online={online}
           available={reader.id !== 'cue' || snapshot?.cue_available}
-          busy={busy} onCommand={run} />)}
+          busy={busy || (automatic && reader.id !== 'cue')}
+          onCommand={(deck, command) => runCommand(() =>
+            command === 'play' ? controls.play(deck, selected.path) : controls.stop(deck))} />)}
       </div>
       <div className="conductor">
         <div className="conductor-header">
@@ -206,6 +212,28 @@ function App() {
             <button type="button" className="primary" onClick={importFiles}>+ Ajouter des fichiers</button>
           </div>
         </div>
+        <section className="automation" aria-label="Diffusion automatique">
+          <div className="automation-summary">
+            <strong>{automatic ? 'Diffusion automatique' : 'Diffusion manuelle'}</strong>
+            <span>{automatic
+              ? (nextTitle ? `À suivre · ${nextTitle} (${automation.remaining})` : 'Dernier titre')
+              : automation?.state === 'completed' ? 'Conducteur terminé' : null}</span>
+            {automation?.last_error && <span className="deck-error" role="status">
+              {automation.skipped} {automation.skipped === 1 ? 'fichier ignoré' : 'fichiers ignorés'} · {automation.last_error}
+            </span>}
+          </div>
+          <div className="conductor-actions">
+            {automatic ? <>
+              <button type="button" disabled={busy || !automation.sequence}
+                onClick={() => runCommand(() => controls.autoSkip(automation.sequence))}>Passer le titre</button>
+              <button type="button" disabled={busy}
+                onClick={() => runCommand(controls.autoStop)}>Reprendre en manuel</button>
+            </> : <button type="button" disabled={!canStart}
+              onClick={() => runCommand(() => controls.autoStart(conductor.map(item => item.path)))}>
+              Lancer le conducteur
+            </button>}
+          </div>
+        </section>
         <table>
           <thead><tr><th scope="col">Ordre</th><th scope="col">Titre</th><th scope="col">Lecteurs</th></tr></thead>
           <tbody>{conductor.map((item, index) => {
