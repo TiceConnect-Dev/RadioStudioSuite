@@ -1,0 +1,9 @@
+# TiceConnect Radio Suite
+
+Suite libre d’automation radiophonique pour studios FM, associatifs et web. La première station pilote est Radio Camille En Scène.
+
+Consulter la [feuille de route](ROADMAP.md), [l’architecture](docs/architecture.md) et [l’état du développement](docs/development-status.md).
+
+## Développement
+
+Node.js 24 et npm. Exécuter `npm ci`, `npm run build` et `npm test`.
