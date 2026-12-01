@@ -6,3 +6,4 @@
 - Serveur NestJS avec PostgreSQL, sessions révocables, stations, studios, postes et permissions par station.
 - Instantanés WebSocket et réservation d’antenne transactionnelle avec accusés de réception.
 - Docker Compose, Portainer et workflow de publication GHCR.
+- Moteur local Rust/GStreamer avec deux lecteurs, fondu, préécoute, vumètres et test sur signaux stéréo réels.

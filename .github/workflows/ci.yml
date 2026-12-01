@@ -27,3 +27,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+  audio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgstreamer1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
+      - run: cargo build --locked --manifest-path engine/Cargo.toml
+      - run: python3 engine/test_audio.py engine/target/debug/ticeconnect-audio
