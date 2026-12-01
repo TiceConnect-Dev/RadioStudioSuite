@@ -43,10 +43,12 @@ jobs:
         run: |
           trap 'echo "::error::Empaquetage macOS interrompu à la ligne $LINENO"' ERR
           stage="$RUNNER_TEMP/ticeconnect-stage"
-          mkdir -p "$stage/apps/playout"
+          mkdir -p "$stage/apps/playout" "$stage/apps/server" "$stage/packages/protocol"
           cp package.json package-lock.json "$stage/"
           cp -R apps/playout/package.json apps/playout/src apps/playout/dist "$stage/apps/playout/"
-          npm ci --prefix "$stage" --workspace @ticeconnect/playout --omit=dev
+          cp apps/server/package.json "$stage/apps/server/"
+          cp packages/protocol/package.json "$stage/packages/protocol/"
+          (cd "$stage" && npm ci --workspace @ticeconnect/playout --omit=dev)
           mv "$stage/node_modules" "$stage/apps/playout/node_modules"
           rm -f "$stage/apps/playout/node_modules/@ticeconnect/playout"
           electron_version="$(node -p "require('./node_modules/electron/package.json').version")"
