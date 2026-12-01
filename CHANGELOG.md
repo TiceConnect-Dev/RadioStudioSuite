@@ -7,3 +7,4 @@
 - Instantanés WebSocket et réservation d’antenne transactionnelle avec accusés de réception.
 - Docker Compose, Portainer et workflow de publication GHCR.
 - Moteur local Rust/GStreamer avec deux lecteurs, fondu, préécoute, vumètres et test sur signaux stéréo réels.
+- Agent audio local autonome avec contrôle des lecteurs, reprise de session client et fichier de secours.

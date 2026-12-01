@@ -5,3 +5,5 @@ backups/
 coverage/
 
 /engine/target/
+
+__pycache__/

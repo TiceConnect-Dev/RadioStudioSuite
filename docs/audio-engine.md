@@ -33,6 +33,8 @@ Les chemins sont relatifs au dossier de lancement. Les fichiers de sortie doiven
 
 Le deuxième lecteur et le fondu sont facultatifs. Sans fondu, deux lecteurs configurés démarrent ensemble. Le fondu démarre le deuxième lecteur et fait varier les gains des deux sources. La sortie programme garde une marge de niveau en limitant chaque lecteur à 50 % de gain. La lecture se termine à la fin des fichiers.
 
-Les essais matériels Windows, la gestion d’une déconnexion de périphérique, le contrôle interactif par un agent permanent, les entrées micro et le limiteur configurable restent à développer ou à valider avant la station pilote. La distribution devra respecter les obligations LGPL des bibliothèques GStreamer liées dynamiquement ainsi que les licences propres aux greffons et codecs embarqués.
+Les essais matériels Windows, la gestion d’une déconnexion de périphérique, les entrées micro et le limiteur configurable restent à développer ou à valider avant la station pilote. La distribution devra respecter les obligations LGPL des bibliothèques GStreamer liées dynamiquement ainsi que les licences propres aux greffons et codecs embarqués.
 
 [Playbin](https://gstreamer.freedesktop.org/documentation/playback/playbin.html) · [Audiomixer](https://gstreamer.freedesktop.org/documentation/audiomixer/audiomixer.html) · [Interaudio](https://gstreamer.freedesktop.org/documentation/inter/interaudiosink.html)
+
+Pour piloter la lecture en direct et activer un fichier de secours, démarrer l’[agent audio local](local-agent.md).

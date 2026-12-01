@@ -1,3 +1,5 @@
+mod agent;
+
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use gst::prelude::*;
 use gstreamer as gst;
@@ -338,14 +340,20 @@ fn run(job: Job) -> Result<()> {
 
 fn main() -> Result<()> {
     gst::init()?;
-    let path = std::env::args_os()
-        .nth(1)
-        .context("Usage : ticeconnect-audio <configuration.json|--devices>")?;
+    let path = std::env::args_os().nth(1).context(
+        "Usage : ticeconnect-audio <configuration.json|--devices|--agent configuration.json>",
+    )?;
     if path == "--devices" {
         for device in Devices::open()?.0.devices() {
             println!("{}", device.display_name());
         }
         return Ok(());
+    }
+    if path == "--agent" {
+        let config = std::env::args_os()
+            .nth(2)
+            .context("Configuration de l’agent requise")?;
+        return agent::run(serde_json::from_slice(&std::fs::read(config)?)?);
     }
     run(serde_json::from_slice(&std::fs::read(path)?)?)
 }

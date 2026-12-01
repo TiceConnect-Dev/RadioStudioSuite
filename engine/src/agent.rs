@@ -1,0 +1,371 @@
+use crate::{Devices, Mix, Output, Playback};
+use anyhow::{ensure, Context, Result};
+use gstreamer::prelude::*;
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+use std::time::Duration;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    port: u16,
+    program: Output,
+    headphones: Option<Output>,
+    fallback: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Deck {
+    A,
+    B,
+    Cue,
+}
+
+impl Deck {
+    fn index(self) -> usize {
+        match self {
+            Self::A => 0,
+            Self::B => 1,
+            Self::Cue => 2,
+        }
+    }
+
+    fn max_gain(self) -> f64 {
+        match self {
+            Self::A | Self::B => 0.5,
+            Self::Cue => 1.0,
+        }
+    }
+}
+
+const PROGRAM_CHANNELS: [&str; 3] = ["deck-a", "deck-b", "fallback"];
+const DECK_CHANNELS: [&str; 3] = ["deck-a", "deck-b", "cue"];
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
+enum Command {
+    Play { deck: Deck, path: PathBuf },
+    Stop { deck: Deck },
+    Gain { deck: Deck, gain: f64 },
+    Status,
+    Shutdown,
+}
+
+#[derive(Deserialize)]
+struct Request {
+    token: String,
+    #[serde(flatten)]
+    command: Command,
+}
+
+struct Pending {
+    command: Command,
+    reply: SyncSender<Value>,
+}
+
+fn serve(stream: &mut TcpStream, token: &str, inbox: &SyncSender<Pending>) -> Result<bool> {
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(2)))?;
+    let mut line = Vec::new();
+    BufReader::new(&mut *stream)
+        .take(16_385)
+        .read_until(b'\n', &mut line)?;
+    ensure!(
+        line.len() <= 16_384 && line.ends_with(b"\n"),
+        "Requête incomplète ou trop longue"
+    );
+    let request: Request = serde_json::from_slice(&line).context("Commande JSON invalide")?;
+    let presented = request.token.as_bytes();
+    ensure!(
+        presented.len() == token.len()
+            && presented
+                .iter()
+                .zip(token.bytes())
+                .fold(0, |diff, (a, b)| diff | (a ^ b))
+                == 0,
+        "Accès refusé",
+    );
+    let shutdown = matches!(request.command, Command::Shutdown);
+    let (reply, result) = sync_channel(1);
+    inbox.send(Pending {
+        command: request.command,
+        reply,
+    })?;
+    let result = result.recv_timeout(Duration::from_secs(15));
+    let result = match result {
+        Ok(result) => result,
+        Err(error) if shutdown => json!({"ok": false, "error": error.to_string()}),
+        Err(error) => return Err(error.into()),
+    };
+    let write = writeln!(stream, "{result}");
+    if !shutdown {
+        write?;
+    }
+    Ok(shutdown)
+}
+
+fn listen(listener: TcpListener, secret: String, inbox: SyncSender<Pending>) {
+    for stream in listener.incoming() {
+        let mut stream = match stream {
+            Ok(stream) => stream,
+            Err(error) => {
+                eprintln!("Connexion locale : {error}");
+                continue;
+            }
+        };
+        match serve(&mut stream, &secret, &inbox) {
+            Ok(true) => break,
+            Ok(false) => {}
+            Err(error) => {
+                let _ = writeln!(
+                    stream,
+                    "{}",
+                    json!({"ok": false, "error": error.to_string()})
+                );
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Slot {
+    playback: Option<Playback>,
+    path: Option<PathBuf>,
+    error: Option<String>,
+}
+
+impl Slot {
+    fn start(&mut self, path: PathBuf, channel: &str, gain: f64) -> Result<()> {
+        let playback = Playback::new(&path, channel, gain)?;
+        playback.play()?;
+        *self = Self {
+            playback: Some(playback),
+            path: Some(path),
+            error: None,
+        };
+        Ok(())
+    }
+
+    fn update(&mut self) {
+        if let Some(player) = &mut self.playback {
+            if let Err(error) = player.update() {
+                self.error = Some(error.to_string());
+                self.playback = None;
+            } else if player.ended {
+                self.playback = None;
+            }
+        }
+    }
+
+    fn snapshot(&self) -> Value {
+        let position = self
+            .playback
+            .as_ref()
+            .and_then(|playback| playback.player.query_position::<gstreamer::ClockTime>());
+        let duration = self
+            .playback
+            .as_ref()
+            .and_then(|playback| playback.player.query_duration::<gstreamer::ClockTime>());
+        let state = match &self.playback {
+            Some(playback) if playback.player.current_state() == gstreamer::State::Playing => {
+                "playing"
+            }
+            Some(_) => "starting",
+            None if self.error.is_some() => "error",
+            None => "idle",
+        };
+        json!({
+            "state": state,
+            "path": self.path,
+            "error": self.error,
+            "position_ms": position.map(|value| value.mseconds()),
+            "duration_ms": duration.map(|value| value.mseconds()),
+        })
+    }
+}
+
+struct Agent {
+    program: Mix,
+    headphones: Option<Mix>,
+    slots: [Slot; 3],
+    levels: Map<String, Value>,
+    fallback_path: Option<PathBuf>,
+    fallback: Slot,
+    headphones_error: Option<String>,
+}
+
+impl Agent {
+    fn execute(&mut self, command: Command) -> Result<Value> {
+        match command {
+            Command::Status => {
+                return Ok(json!({
+                    "ok": true,
+                    "decks": {
+                        "a": self.slots[0].snapshot(),
+                        "b": self.slots[1].snapshot(),
+                        "cue": self.slots[2].snapshot(),
+                    },
+                    "levels": self.levels,
+                    "cue_available": self.headphones.is_some(),
+                    "headphones_error": self.headphones_error,
+                    "fallback": self.fallback_path.as_ref().map(|_| self.fallback.snapshot()),
+                }))
+            }
+            Command::Play { deck, path } => {
+                ensure!(
+                    !matches!(deck, Deck::Cue) || self.headphones.is_some(),
+                    "Sortie de préécoute indisponible"
+                );
+                let index = deck.index();
+                ensure!(
+                    self.slots[index].playback.is_none(),
+                    "Le lecteur est déjà occupé"
+                );
+                self.slots[index].start(path, DECK_CHANNELS[index], deck.max_gain())?;
+            }
+            Command::Stop { deck } => self.slots[deck.index()] = Slot::default(),
+            Command::Gain { deck, gain } => {
+                ensure!((0.0..=1.0).contains(&gain), "Gain hors plage");
+                let playback = self.slots[deck.index()]
+                    .playback
+                    .as_ref()
+                    .context("Lecteur arrêté")?;
+                playback
+                    .player
+                    .set_property("volume", gain * deck.max_gain());
+            }
+            Command::Shutdown => {
+                for slot in &mut self.slots {
+                    *slot = Slot::default();
+                }
+                self.fallback = Slot::default();
+            }
+        }
+        Ok(json!({"ok": true}))
+    }
+
+    fn update_fallback(&mut self) {
+        let Some(path) = &self.fallback_path else {
+            return;
+        };
+        let playing = self.slots[..2].iter().any(|slot| {
+            slot.playback.as_ref().is_some_and(|playback| {
+                playback.player.current_state() == gstreamer::State::Playing
+            })
+        });
+        if playing {
+            self.fallback.playback = None;
+            return;
+        }
+        self.fallback.update();
+        if self.fallback.playback.is_none() && self.fallback.error.is_none() {
+            if let Err(error) = self.fallback.start(path.clone(), "fallback", 0.5) {
+                self.fallback.error = Some(error.to_string());
+            }
+        }
+    }
+
+    fn run(&mut self, inbox: Receiver<Pending>) -> Result<SyncSender<Value>> {
+        let (telemetry, measurements) = sync_channel(16);
+        loop {
+            self.program.meters("program", &telemetry)?;
+            if let Some(headphones) = &self.headphones {
+                if let Err(error) = headphones.meters("headphones", &telemetry) {
+                    self.slots[2] = Slot::default();
+                    self.headphones_error = Some(error.to_string());
+                    self.headphones = None;
+                    self.levels.remove("headphones");
+                }
+            }
+            for measurement in measurements.try_iter() {
+                if let Some(output) = measurement["output"].as_str() {
+                    if output != "headphones" || self.headphones.is_some() {
+                        self.levels
+                            .insert(output.into(), measurement["dbfs"].clone());
+                    }
+                }
+            }
+            for slot in &mut self.slots {
+                slot.update();
+            }
+            self.update_fallback();
+            match inbox.recv_timeout(Duration::from_millis(10)) {
+                Ok(request) => {
+                    let shutdown = matches!(request.command, Command::Shutdown);
+                    let result = self
+                        .execute(request.command)
+                        .unwrap_or_else(|error| json!({"ok": false, "error": error.to_string()}));
+                    if shutdown {
+                        return Ok(request.reply);
+                    }
+                    let _ = request.reply.send(result);
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+}
+
+pub fn run(config: Config) -> Result<()> {
+    let secret = std::env::var("RADIO_AGENT_TOKEN").context("RADIO_AGENT_TOKEN est requis")?;
+    ensure!(
+        (32..=256).contains(&secret.len()),
+        "Le jeton doit contenir entre 32 et 256 octets"
+    );
+    ensure!(
+        config.headphones.as_ref() != Some(&config.program),
+        "La préécoute exige une sortie distincte"
+    );
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, config.port))?;
+    let uses_devices = matches!(config.program, Output::Device { .. })
+        || matches!(config.headphones, Some(Output::Device { .. }));
+    let devices = uses_devices.then(Devices::open).transpose()?;
+
+    let program_channels = if config.fallback.is_some() {
+        &PROGRAM_CHANNELS[..]
+    } else {
+        &PROGRAM_CHANNELS[..2]
+    };
+    let mut agent = Agent {
+        program: Mix::new(program_channels, &config.program, devices.as_ref())?,
+        headphones: config
+            .headphones
+            .as_ref()
+            .map(|output| Mix::new(&DECK_CHANNELS[2..], output, devices.as_ref()))
+            .transpose()?,
+        slots: Default::default(),
+        levels: Map::new(),
+        fallback_path: config.fallback,
+        fallback: Slot::default(),
+        headphones_error: None,
+    };
+    println!(
+        "{}",
+        json!({"type": "agent.ready", "port": listener.local_addr()?.port()})
+    );
+    let (sender, inbox) = sync_channel(1);
+    let server = std::thread::spawn(move || listen(listener, secret, sender));
+    let reply = agent.run(inbox)?;
+    let result = agent.program.finish().and_then(|_| {
+        agent
+            .headphones
+            .as_ref()
+            .map(Mix::finish)
+            .transpose()
+            .map(|_| ())
+    });
+    let _ = reply.send(match &result {
+        Ok(()) => json!({"ok": true}),
+        Err(error) => json!({"ok": false, "error": error.to_string()}),
+    });
+    server
+        .join()
+        .map_err(|_| anyhow::anyhow!("Le serveur local s’est arrêté de manière inattendue"))?;
+    result
+}

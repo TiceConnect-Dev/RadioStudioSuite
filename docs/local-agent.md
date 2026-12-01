@@ -1,0 +1,38 @@
+# Agent audio local
+
+L’agent maintient les sorties programme et préécoute ouvertes entre les commandes. Les lecteurs, les fichiers et le programme de secours résident sur le poste audio. Le serveur central et les interfaces peuvent se déconnecter pendant la lecture. Un client qui revient interroge l’état courant avec `status`.
+
+## Démarrage
+
+Compiler le [moteur audio](audio-engine.md). Créer un fichier `agent.json` avec les noms exacts fournis par `ticeconnect-audio --devices`.
+
+```json
+{
+  "port": 17652,
+  "program": {"type": "device", "name": "Interface programme"},
+  "headphones": {"type": "device", "name": "Interface préécoute"},
+  "fallback": "/chemin/vers/secours.wav"
+}
+```
+
+`headphones` et `fallback` sont facultatifs. Les chemins relatifs partent du répertoire de lancement de l’agent. Fournir un jeton aléatoire via `RADIO_AGENT_TOKEN`, puis lancer `ticeconnect-audio --agent agent.json`. Le port peut valoir `0` pour laisser le système le choisir. L’agent écrit une ligne `agent.ready` contenant le port attribué.
+
+Pour un essai court, remplacer une sortie par `{"type":"wave","path":"essai.wav"}`. Le fichier doit être nouveau. L’écriture dure jusqu’à la commande `shutdown`, qui finalise les en-têtes WAV.
+
+## Commandes
+
+Ouvrir une connexion TCP vers `127.0.0.1` et envoyer un objet JSON UTF-8 suivi d’un saut de ligne. Chaque connexion traite une commande et renvoie une ligne JSON. Fournir le champ `token` dans chaque requête. Le port est réservé aux applications locales de confiance.
+
+| Champ `command` | Paramètres | Effet |
+| --- | --- | --- |
+| `play` | `deck` (`a`, `b`, `cue`), `path` | Lance un fichier local sur un lecteur libre |
+| `stop` | `deck` | Arrête et libère le lecteur |
+| `gain` | `deck`, `gain` de 0 à 1 | Change le gain dans la plage du lecteur |
+| `status` | | Renvoie l’état des lecteurs, la position, la durée et les crêtes stéréo en dBFS |
+| `shutdown` | | Libère les lecteurs, termine les sorties et arrête le processus |
+
+Une réponse `{"ok":true}` à `play` signifie que le démarrage a été demandé à GStreamer. Vérifier `status` pour le passage à `playing` ou l’erreur de décodage. Une commande refusée renvoie `ok: false` et une description de l’erreur. Lorsque le poste dispose d’une sortie préécoute, les fichiers joués sur `cue` utilisent ce bus exclusivement. Une erreur de cette sortie désactive la préécoute et apparaît dans `headphones_error`.
+
+Quand les deux lecteurs programme sont inactifs, le fichier de secours joue en boucle si configuré. Il cède la place lorsqu’un lecteur programme passe à l’état `playing`. Le changement de source peut comporter un court blanc ou chevauchement lié aux tampons audio. Un fichier de secours défectueux est signalé dans l’état et l’agent attend un redémarrage avant de le réessayer.
+
+L’agent actuel gère une session locale. Le service Windows, le cache du conducteur, la relance automatique et les essais sur cartes audio physiques sont suivis dans la [feuille de route](../ROADMAP.md).
