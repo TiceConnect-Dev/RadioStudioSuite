@@ -11,3 +11,4 @@
 - Premier poste Playout de bureau, avec conducteur manuel persistant et contrôle des lecteurs, de la préécoute et des niveaux réels.
 - Enchaînement automatique du conducteur dans l’agent, avec saut de titre, retour en manuel et signalement des fichiers illisibles.
 - Cartouchier avec trois banques locales, raccourcis et deux voies de lecture superposées au programme.
+- Horloge de studio en plein écran avec état du programme local, temps restant, prochain titre et décompte horaire.

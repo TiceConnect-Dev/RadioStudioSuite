@@ -1,0 +1,26 @@
+.clock-screen { display: flex; flex-direction: column; min-height: 100vh; }
+.clock-header {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  gap: 10px 20px; padding: 14px 22px; border-bottom: 1px solid var(--border);
+}
+.clock-header h1 { font-size: clamp(1.05rem, 3vw, 1.65rem); }
+.clock-face { text-align: center; padding: clamp(12px, 4vh, 60px) 10px; }
+.clock-face time {
+  display: block; font-size: clamp(4rem, min(18vw, 27vh), 20rem); line-height: 1;
+  font-variant-numeric: tabular-nums; font-weight: 680; letter-spacing: -.06em;
+}
+.clock-face p { margin-top: 12px; font-size: clamp(1rem, 3vw, 2rem); color: var(--muted); }
+.clock-programme { flex: 1; background: var(--surface); padding: 0 22px; }
+.clock-programme > p { padding: 18px 0; color: var(--muted); font-size: 1.25rem; }
+.clock-track, .clock-footer {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 10px 24px; padding: 11px 0; border-top: 1px solid var(--border);
+}
+.clock-track span, .clock-footer span { display: block; color: var(--muted); }
+.clock-track strong, .clock-footer strong { overflow-wrap: anywhere; }
+.clock-track strong, .clock-track time, .clock-footer strong, .clock-footer time {
+  display: block; font-size: clamp(1.1rem, 3.2vw, 2.45rem); font-variant-numeric: tabular-nums;
+}
+.clock-track > div:last-child, .clock-footer > div:last-child { text-align: right; }
+.clock-track time { color: var(--accent); }
+.clock-footer { padding: 14px 22px; background: #161c21; }

@@ -5,7 +5,7 @@
   "type": "module",
   "main": "src/main.cjs",
   "scripts": {
-    "build": "esbuild src/renderer.jsx --bundle --minify --outfile=dist/renderer.js --loader:.js=jsx",
+    "build": "esbuild src/renderer.jsx src/clock.jsx --bundle --minify --outdir=dist",
     "start": "electron .",
     "test": "node --test test/*.test.mjs"
   },

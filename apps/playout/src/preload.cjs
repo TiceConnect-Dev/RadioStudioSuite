@@ -7,6 +7,7 @@ async function invoke(channel, ...args) {
 }
 
 contextBridge.exposeInMainWorld('playout', {
+  openClock: () => invoke('playout:open-clock'),
   files: () => invoke('playout:files'),
   cartFile: () => invoke('playout:files', true),
   cartPlay: (id, path, gain) => invoke('playout:cart-play', id, path, gain),

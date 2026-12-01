@@ -15,3 +15,5 @@ Compiler et tester la [lecture audio locale](docs/audio-engine.md) avec Rust et 
 Utiliser le [poste Playout](docs/playout.md) pour piloter l’agent audio depuis une fenêtre de bureau.
 
 Le [cartouchier](docs/cart.md) partage le moteur local de Playout et ses sorties.
+
+L’[horloge de studio](docs/clock.md) suit le moteur local dans une fenêtre plein écran.

@@ -9,3 +9,5 @@ Après compilation Rust, lancer `python3 engine/test_agent.py engine/target/debu
 `npm test -w @ticeconnect/playout` couvre le transport local de Playout, dont le découpage des réponses et les refus de l’agent. Le parcours de bureau se vérifie avec un agent en mode WAV et deux fichiers distincts. Importer et réordonner les titres, lancer le premier sur A et le second en préécoute, fermer puis rouvrir Playout. Vérifier le maintien de la lecture, la persistance du conducteur et l’isolation des deux signaux.
 
 Le test agent mesure aussi la présence simultanée de deux cartouches et des deux lecteurs sur la sortie programme. Il vérifie le refus d’une troisième cartouche, l’arrêt indépendant et l’isolation du signal de préécoute.
+
+Les tests Playout vérifient les décomptes de l’horloge et la sélection des sources programme. Avec l’agent local, ouvrir l’horloge, lancer le conducteur et fermer la fenêtre Playout. Vérifier la mise à jour des titres, puis arrêter l’agent et vérifier l’apparition de l’état inconnu.

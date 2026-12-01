@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Cart from './Cart.jsx';
+import { useAgentStatus } from './useAgentStatus.js';
 
 const controls = window.playout;
 const storageKey = 'ticeconnect.playout.conductor.v1';
@@ -85,8 +86,7 @@ function App() {
   const [module, setModule] = useState('playout');
   const [conductor, setConductor] = useState(readConductor);
   const [selection, setSelection] = useState(null);
-  const [snapshot, setSnapshot] = useState(null);
-  const [connection, setConnection] = useState('');
+  const { snapshot, setSnapshot, connection } = useAgentStatus(controls.status);
   const [actionError, setActionError] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -96,32 +96,6 @@ function App() {
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-    let timer;
-    async function refresh() {
-      try {
-        const status = await controls.status();
-        if (mounted) {
-          setSnapshot(status);
-          setConnection('');
-        }
-      } catch (error) {
-        if (mounted) {
-          setSnapshot(null);
-          setConnection(error.message);
-        }
-      } finally {
-        if (mounted) timer = setTimeout(refresh, 400);
-      }
-    }
-    refresh();
-    return () => {
-      mounted = false;
-      clearTimeout(timer);
-    };
   }, []);
 
   function updateConductor(next) {
@@ -195,6 +169,9 @@ function App() {
     <nav className="studio-modules" aria-label="Modules du studio">
       <button type="button" aria-pressed={module === 'playout'} onClick={() => setModule('playout')}>Playout</button>
       <button type="button" aria-pressed={module === 'cart'} onClick={() => setModule('cart')}>Cartouchier</button>
+      <button type="button" onClick={() => controls.openClock().catch(error => setActionError(error.message))}>
+        Ouvrir l’horloge
+      </button>
     </nav>
     {module === 'cart' ? <Cart snapshot={snapshot} busy={busy} runCommand={runCommand} /> :
     <div className="workstation">

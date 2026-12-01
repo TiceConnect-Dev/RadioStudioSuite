@@ -5,14 +5,17 @@ const { sendCommand } = require('./agent.cjs');
 
 const page = join(__dirname, 'index.html');
 const pageUrl = pathToFileURL(page).href;
+const clockPage = join(__dirname, 'clock.html');
+const clockUrl = pathToFileURL(clockPage).href;
+let clockWindow;
 const port = Number(process.env.RADIO_AGENT_PORT || 17652);
 const token = process.env.RADIO_AGENT_TOKEN || '';
 const decks = new Set(['a', 'b', 'cue']);
 
-function register(channel, handler) {
+function register(channel, handler, allowedPage = pageUrl) {
   ipcMain.handle(channel, async (event, ...args) => {
     try {
-      if (event.senderFrame?.url !== pageUrl) throw new Error('Demande locale non autorisée.');
+      if (event.senderFrame?.url !== allowedPage) throw new Error('Demande locale non autorisée.');
       return { value: await handler(event, ...args) };
     } catch (error) {
       return { error: error.message };
@@ -77,16 +80,26 @@ register('playout:cart-stop', (_, id) => {
   return callAgent({ command: 'cart_stop', id });
 });
 
-function openWindow() {
+register('clock:status', () => callAgent({ command: 'status' }), clockUrl);
+function openClock() {
+  if (!clockWindow) {
+    clockWindow = createWindow(clockPage, 'clock-preload.cjs', {
+      title: 'TiceConnect · Horloge',
+      width: 1100, height: 720, minWidth: 480, minHeight: 420,
+    });
+    clockWindow.on('closed', () => { clockWindow = undefined; });
+  }
+  if (clockWindow.isMinimized()) clockWindow.restore();
+  clockWindow.focus();
+}
+register('playout:open-clock', openClock);
+
+function createWindow(file, preload, options) {
   const window = new BrowserWindow({
-    title: 'TiceConnect · Playout',
-    width: 1360,
-    height: 900,
-    minWidth: 720,
-    minHeight: 640,
+    ...options,
     backgroundColor: '#111519',
     webPreferences: {
-      preload: join(__dirname, 'preload.cjs'),
+      preload: join(__dirname, preload),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -94,21 +107,37 @@ function openWindow() {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
-  window.loadFile(page).catch(error => {
+  window.loadFile(file).catch(error => {
     console.error(error);
-    app.exit(1);
+    if (!window.isDestroyed()) window.close();
+  });
+  return window;
+}
+
+function openWindow() {
+  createWindow(page, 'preload.cjs', {
+    title: 'TiceConnect · Playout',
+    width: 1360, height: 900, minWidth: 720, minHeight: 640,
   });
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    const [window] = BrowserWindow.getAllWindows();
+  app.on('second-instance', (_, args) => {
+    if (args.includes('--clock')) {
+      openClock();
+      return;
+    }
+    const window = BrowserWindow.getAllWindows().find(candidate => candidate !== clockWindow);
+    if (!window) {
+      openWindow();
+      return;
+    }
     if (window?.isMinimized()) window.restore();
     window?.focus();
   });
-  app.whenReady().then(openWindow);
+  app.whenReady().then(() => process.argv.includes('--clock') ? openClock() : openWindow());
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) openWindow();
   });

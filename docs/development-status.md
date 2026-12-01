@@ -25,3 +25,7 @@ Le conducteur automatique s’exécute dans l’agent audio. Le test Linux couvr
 ## Cartouchier
 
 L’onglet Cartouchier fournit trois banques locales et deux voies de lecture indépendantes des lecteurs A et B. Le test Linux vérifie que les deux cartouches se superposent au programme tout en restant isolées de la préécoute.
+
+## Horloge de studio
+
+Une fenêtre en lecture seule affiche l’heure du poste, les sources audio locales et leur temps restant. Le décompte horaire, le prochain titre et le plein écran sont disponibles. La consultation continue après fermeture de la fenêtre Playout. Les états micro et antenne ainsi que la version web restent à intégrer.
