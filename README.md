@@ -7,3 +7,5 @@ Consulter la [feuille de route](ROADMAP.md), [l’architecture](docs/architectur
 ## Développement
 
 Node.js 24 et npm. Exécuter `npm ci`, `npm run build` et `npm test`.
+
+Démarrer le [serveur central avec Docker](docs/installation.md) et consulter le [contrat API](docs/api.md).

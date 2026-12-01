@@ -1,0 +1,6 @@
+services:
+  server:
+    networks: [default, backend, npm_internal]
+networks:
+  npm_internal:
+    external: true
