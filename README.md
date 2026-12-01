@@ -13,3 +13,5 @@ Démarrer le [serveur central avec Docker](docs/installation.md) et consulter le
 Compiler et tester la [lecture audio locale](docs/audio-engine.md) avec Rust et GStreamer.
 
 Utiliser le [poste Playout](docs/playout.md) pour piloter l’agent audio depuis une fenêtre de bureau.
+
+Le [cartouchier](docs/cart.md) partage le moteur local de Playout et ses sorties.

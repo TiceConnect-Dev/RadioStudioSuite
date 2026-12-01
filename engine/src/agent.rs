@@ -38,24 +38,47 @@ impl Deck {
 
     fn max_gain(self) -> f64 {
         match self {
-            Self::A | Self::B => 0.5,
+            Self::A | Self::B => DECK_GAIN,
             Self::Cue => 1.0,
         }
     }
 }
 
-const PROGRAM_CHANNELS: [&str; 3] = ["deck-a", "deck-b", "fallback"];
+const DECK_GAIN: f64 = 0.375;
+const CART_GAIN: f64 = 0.125;
+const CART_CHANNELS: [&str; 2] = ["cart-1", "cart-2"];
+const PROGRAM_CHANNELS: [&str; 5] = ["deck-a", "deck-b", "cart-1", "cart-2", "fallback"];
 const DECK_CHANNELS: [&str; 3] = ["deck-a", "deck-b", "cue"];
 
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
-    AutoStart { paths: Vec<PathBuf> },
-    AutoSkip { sequence: u64 },
+    CartPlay {
+        id: String,
+        path: PathBuf,
+        gain: f64,
+    },
+    CartStop {
+        id: String,
+    },
+    AutoStart {
+        paths: Vec<PathBuf>,
+    },
+    AutoSkip {
+        sequence: u64,
+    },
     AutoStop,
-    Play { deck: Deck, path: PathBuf },
-    Stop { deck: Deck },
-    Gain { deck: Deck, gain: f64 },
+    Play {
+        deck: Deck,
+        path: PathBuf,
+    },
+    Stop {
+        deck: Deck,
+    },
+    Gain {
+        deck: Deck,
+        gain: f64,
+    },
     Status,
     Shutdown,
 }
@@ -235,10 +258,17 @@ impl Automation {
     }
 }
 
+#[derive(Default)]
+struct Cart {
+    id: String,
+    slot: Slot,
+}
+
 struct Agent {
     program: Mix,
     headphones: Option<Mix>,
     slots: [Slot; 3],
+    carts: [Cart; 2],
     automation: Automation,
     levels: Map<String, Value>,
     fallback_path: Option<PathBuf>,
@@ -259,10 +289,52 @@ impl Agent {
                     },
                     "levels": self.levels,
                     "automation": self.automation.snapshot(),
+                    "carts": self.carts.iter().filter(|cart| !cart.id.is_empty())
+                        .map(|cart| (cart.id.clone(), cart.slot.snapshot())).collect::<Map<_, _>>(),
                     "cue_available": self.headphones.is_some(),
                     "headphones_error": self.headphones_error,
                     "fallback": self.fallback_path.as_ref().map(|_| self.fallback.snapshot()),
                 }))
+            }
+            Command::CartPlay { id, path, gain } => {
+                ensure!(
+                    !id.is_empty()
+                        && id.len() <= 64
+                        && id
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'),
+                    "Identifiant de cartouche invalide"
+                );
+                ensure!((0.0..=1.0).contains(&gain), "Gain hors plage");
+                ensure!(
+                    !self
+                        .carts
+                        .iter()
+                        .any(|cart| cart.id == id && cart.slot.playback.is_some()),
+                    "La cartouche joue déjà"
+                );
+                let index = self
+                    .carts
+                    .iter()
+                    .position(|cart| cart.id == id)
+                    .or_else(|| {
+                        self.carts
+                            .iter()
+                            .position(|cart| cart.slot.playback.is_none())
+                    })
+                    .context("Les deux lecteurs de cartouches sont occupés")?;
+                self.carts[index]
+                    .slot
+                    .start(path, CART_CHANNELS[index], gain * CART_GAIN)?;
+                self.carts[index].id = id;
+            }
+            Command::CartStop { id } => {
+                let cart = self
+                    .carts
+                    .iter_mut()
+                    .find(|cart| cart.id == id)
+                    .context("Cartouche inactive")?;
+                *cart = Cart::default();
             }
             Command::AutoStart { paths } => {
                 ensure!(
@@ -343,6 +415,7 @@ impl Agent {
                     *slot = Slot::default();
                 }
                 self.fallback = Slot::default();
+                self.carts = Default::default();
             }
         }
         Ok(json!({"ok": true}))
@@ -378,7 +451,7 @@ impl Agent {
             return;
         };
         let index = automation.next_deck;
-        match self.slots[index].start(path.clone(), DECK_CHANNELS[index], 0.5) {
+        match self.slots[index].start(path.clone(), DECK_CHANNELS[index], DECK_GAIN) {
             Ok(()) => {
                 automation.sequence += 1;
                 automation.current = Some(index);
@@ -402,7 +475,7 @@ impl Agent {
         }
         self.fallback.update();
         if self.fallback.playback.is_none() && self.fallback.error.is_none() {
-            if let Err(error) = self.fallback.start(path.clone(), "fallback", 0.5) {
+            if let Err(error) = self.fallback.start(path.clone(), "fallback", DECK_GAIN) {
                 self.fallback.error = Some(error.to_string());
             }
         }
@@ -430,6 +503,9 @@ impl Agent {
             }
             for slot in &mut self.slots {
                 slot.update();
+            }
+            for cart in &mut self.carts {
+                cart.slot.update();
             }
             self.update_automation();
             self.update_fallback();
@@ -469,7 +545,7 @@ pub fn run(config: Config) -> Result<()> {
     let program_channels = if config.fallback.is_some() {
         &PROGRAM_CHANNELS[..]
     } else {
-        &PROGRAM_CHANNELS[..2]
+        &PROGRAM_CHANNELS[..4]
     };
     let mut agent = Agent {
         program: Mix::new(program_channels, &config.program, devices.as_ref())?,
@@ -479,6 +555,7 @@ pub fn run(config: Config) -> Result<()> {
             .map(|output| Mix::new(&DECK_CHANNELS[2..], output, devices.as_ref()))
             .transpose()?,
         slots: Default::default(),
+        carts: Default::default(),
         automation: Automation::default(),
         levels: Map::new(),
         fallback_path: config.fallback,

@@ -18,6 +18,10 @@ L’agent audio local accepte des commandes authentifiées sur la boucle locale 
 
 ## Playout
 
-La première application de bureau React/Electron pilote l’agent local. Elle importe un conducteur local, permet de le réordonner et lance des fichiers sur les lecteurs A, B ou la préécoute. La lecture du moteur continue lorsque l’application se ferme. Les autres modules de studio et la synchronisation du conducteur restent à développer.
+La première application de bureau React/Electron pilote l’agent local. Elle importe un conducteur local, permet de le réordonner et lance des fichiers sur les lecteurs A, B ou la préécoute. La lecture du moteur continue lorsque l’application se ferme. La synchronisation du conducteur reste à développer.
 
 Le conducteur automatique s’exécute dans l’agent audio. Le test Linux couvre l’enchaînement, la reprise client, le saut de titre, le retour en manuel et l’ordre des signaux enregistrés. La file en cours est limitée au poste local et à la durée de vie de l’agent.
+
+## Cartouchier
+
+L’onglet Cartouchier fournit trois banques locales et deux voies de lecture indépendantes des lecteurs A et B. Le test Linux vérifie que les deux cartouches se superposent au programme tout en restant isolées de la préécoute.

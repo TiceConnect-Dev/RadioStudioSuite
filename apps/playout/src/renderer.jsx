@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import Cart from './Cart.jsx';
 
 const controls = window.playout;
 const storageKey = 'ticeconnect.playout.conductor.v1';
@@ -81,6 +82,7 @@ function Deck({ reader, state, selected, online, available, busy, onCommand }) {
 }
 
 function App() {
+  const [module, setModule] = useState('playout');
   const [conductor, setConductor] = useState(readConductor);
   const [selection, setSelection] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
@@ -171,13 +173,14 @@ function App() {
     !['a', 'b'].some(id => active(snapshot.decks[id])));
   const nextTitle = automation?.next?.split(/[/\\]/).pop();
   const programPlaying = ['a', 'b'].some(id => snapshot?.decks[id]?.state === 'playing') ||
-    snapshot?.fallback?.state === 'playing';
+    snapshot?.fallback?.state === 'playing' ||
+    Object.values(snapshot?.carts ?? {}).some(cart => cart.state === 'playing');
 
   return <>
     <header className="studio-header">
       <div className="branding">
         <div className="logo" aria-hidden="true"><i /><i /><i /><i /></div>
-        <div><span>TiceConnect Radio Suite</span><h1>Playout</h1></div>
+        <div><span>TiceConnect Radio Suite</span><h1>{module === 'playout' ? 'Playout' : 'Cartouchier'}</h1></div>
       </div>
       <div className="studio-status">
         <span className={`programme ${online && programPlaying ? 'playing' : ''}`} aria-live="polite">
@@ -189,6 +192,11 @@ function App() {
     </header>
     {(connection || actionError || snapshot?.headphones_error || snapshot?.fallback?.state === 'error') &&
       <div className="notice" role="status">{actionError || connection || snapshot?.headphones_error || snapshot?.fallback?.error}</div>}
+    <nav className="studio-modules" aria-label="Modules du studio">
+      <button type="button" aria-pressed={module === 'playout'} onClick={() => setModule('playout')}>Playout</button>
+      <button type="button" aria-pressed={module === 'cart'} onClick={() => setModule('cart')}>Cartouchier</button>
+    </nav>
+    {module === 'cart' ? <Cart snapshot={snapshot} busy={busy} runCommand={runCommand} /> :
     <div className="workstation">
       <div className="decks">
         {readers.map(reader => <Deck key={reader.id} reader={reader}
@@ -253,6 +261,7 @@ function App() {
         </p>}
       </div>
     </div>
+    }
     <footer className="studio-footer">
       <Meter levels={snapshot?.levels?.program} />
       <div className="fallback">

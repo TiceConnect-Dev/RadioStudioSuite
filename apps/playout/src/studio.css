@@ -146,3 +146,31 @@ tr.selected td { background: #203834; color: #d5f8ee; }
 .automation-summary { flex: 1; min-width: 160px; }
 .automation-summary > span { display: block; color: var(--muted); font-size: .83rem; overflow-wrap: anywhere; }
 .automation-summary > span.deck-error { color: #ffb6a1; }
+
+.studio-modules, .cart-banks {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.studio-modules { padding: 10px 24px; border-bottom: 1px solid var(--border); }
+.studio-modules button[aria-pressed="true"], .cart-banks button[aria-pressed="true"] {
+  background: var(--accent-dark);
+  border-color: #427769;
+  color: var(--accent);
+}
+.cart-module { flex: 1; padding: 18px 24px; }
+.cart-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cart-header > span, .cart-file { color: var(--muted); }
+.cart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 16px 0; }
+.cart-pad { padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.cart-pad.is-playing { border-color: var(--accent); background: var(--accent-dark); }
+.cart-trigger { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 84px; width: 100%; text-align: left; }
+.cart-trigger strong { overflow-wrap: anywhere; }
+.cart-trigger span { color: var(--accent); font-variant-numeric: tabular-nums; }
+.cart-empty { border-style: dashed; color: var(--muted); background: transparent; }
+.cart-pad-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.cart-editor { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.cart-editor h2 { font-size: 1.08rem; }
+.cart-editor label { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cart-editor input { color: inherit; background: #222b33; border: 1px solid var(--border); border-radius: 5px; padding: 6px; }
+.cart-file { overflow-wrap: anywhere; font-size: .82rem; }

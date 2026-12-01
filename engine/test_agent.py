@@ -13,6 +13,7 @@ from test_audio import A, B, CUE, RATE, amplitude, generate, read_stereo
 
 FALLBACK = 1170
 AUTO_A, AUTO_B = 1430, 1740
+CART_A, CART_B = 1930, 2130
 
 
 def wait_for_status(request, condition):
@@ -36,11 +37,13 @@ def signal_windows(samples, frequency, minimum):
 
 def verify(binary, folder):
     config = folder / "agent.json"
-    files = {name: folder / (name + ".wav") for name in ("a", "b", "cue", "fallback", "auto_a", "auto_b", "program", "headphones")}
+    files = {name: folder / (name + ".wav") for name in ("a", "b", "cue", "fallback", "auto_a", "auto_b", "cart_a", "cart_b", "program", "headphones")}
     for name, frequency in (("a", A), ("b", B), ("cue", CUE), ("fallback", FALLBACK)):
         generate(files[name], frequency, 4)
     generate(files["auto_a"], AUTO_A, 1.2)
     generate(files["auto_b"], AUTO_B, 1.2)
+    generate(files["cart_a"], CART_A, 3)
+    generate(files["cart_b"], CART_B, 3)
     config.write_text(json.dumps({
         "port": 0,
         "fallback": str(files["fallback"]),
@@ -80,6 +83,10 @@ def verify(binary, folder):
         assert request("status")["fallback"]["state"] == "playing"
         for deck in ("a", "b", "cue"):
             assert request("play", deck=deck, path=str(files[deck]))["ok"]
+        for name in ("cart_a", "cart_b"):
+            assert request("cart_play", id=name.replace("_", "-"), path=str(files[name]), gain=1)["ok"]
+        assert not request("cart_play", id="cart-a", path=str(files["cart_a"]), gain=1)["ok"]
+        assert not request("cart_play", id="cart-c", path=str(files["cart_b"]), gain=1)["ok"]
         assert not request("play", deck="a", path=str(files["b"]))["ok"]
         assert not request("gain", deck="a", gain=1.5)["ok"]
         first = request("status")
@@ -89,6 +96,12 @@ def verify(binary, folder):
         assert later["decks"]["a"]["duration_ms"] == 4000
         assert later["decks"]["a"]["position_ms"] > (first["decks"]["a"]["position_ms"] or 0)
         assert later["cue_available"]
+        assert later["carts"]["cart-a"]["state"] == "playing"
+        assert later["carts"]["cart-b"]["state"] == "playing"
+        assert request("cart_stop", id="cart-a")["ok"]
+        assert request("cart_stop", id="cart-b")["ok"]
+        assert not request("status")["carts"]
+        assert request("status")["decks"]["a"]["state"] == "playing"
         assert later["fallback"]["state"] == "idle"
         assert max(later["levels"]["program"]) > -35
         assert request("gain", deck="b", gain=0)["ok"]
@@ -148,14 +161,15 @@ def verify(binary, folder):
         a = set(signal_windows(program, A, 2500))
         b = set(signal_windows(program, B, 2500))
         cue = set(signal_windows(headphones, CUE, 5000))
-        simultaneous = a & b & cue
+        carts = set(signal_windows(program, CART_A, 750)) & set(signal_windows(program, CART_B, 750))
+        simultaneous = a & b & cue & carts
         assert simultaneous, "Les trois lecteurs doivent produire un signal simultanément"
         stable = [start for start in simultaneous if round(start - .1, 1) in simultaneous
                   and round(start + .1, 1) in simultaneous]
         assert stable, "Le signal de préécoute doit être mesurable hors transition"
         for start in stable:
             assert amplitude(program, start, start + .2, CUE) < 80
-            for frequency in (A, B, AUTO_A, AUTO_B):
+            for frequency in (A, B, AUTO_A, AUTO_B, CART_A, CART_B):
                 assert amplitude(headphones, start, start + .2, frequency) < 80
 
 
@@ -163,4 +177,4 @@ def verify(binary, folder):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         verify(Path(sys.argv[1]).resolve(), Path(directory))
-    print("Agent local, conducteur automatique, secours et isolation de la préécoute vérifiés.")
+    print("Agent local, conducteur automatique, cartouches, secours et isolation de la préécoute vérifiés.")

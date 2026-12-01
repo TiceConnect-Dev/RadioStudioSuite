@@ -27,11 +27,11 @@ function callAgent(command) {
   return sendCommand({ port, token }, command);
 }
 
-register('playout:files', async event => {
+register('playout:files', async (event, single = false) => {
   const owner = BrowserWindow.fromWebContents(event.sender);
   const files = await dialog.showOpenDialog(owner, {
-    title: 'Ajouter des fichiers au conducteur',
-    properties: ['openFile', 'multiSelections'],
+    title: single === true ? 'Choisir le fichier de la cartouche' : 'Ajouter des fichiers au conducteur',
+    properties: single === true ? ['openFile'] : ['openFile', 'multiSelections'],
     filters: [{ name: 'Fichiers audio', extensions: ['wav', 'flac', 'mp3', 'ogg', 'opus', 'm4a', 'aac', 'aiff'] }],
   });
   return files.filePaths.map(path => ({
@@ -62,6 +62,20 @@ register('playout:auto-skip', (_, sequence) => {
   return callAgent({ command: 'auto_skip', sequence });
 });
 register('playout:auto-stop', () => callAgent({ command: 'auto_stop' }));
+
+const validCartId = id => typeof id === 'string' && /^[a-z0-9-]{1,64}$/i.test(id);
+
+register('playout:cart-play', (_, id, path, gain) => {
+  if (!validCartId(id) || typeof path !== 'string' || path.length === 0 || path.length > 8192 ||
+      !(typeof gain === 'number' && gain >= 0 && gain <= 1)) {
+    throw new Error('Cartouche invalide.');
+  }
+  return callAgent({ command: 'cart_play', id, path, gain });
+});
+register('playout:cart-stop', (_, id) => {
+  if (!validCartId(id)) throw new Error('Cartouche invalide.');
+  return callAgent({ command: 'cart_stop', id });
+});
 
 function openWindow() {
   const window = new BrowserWindow({
