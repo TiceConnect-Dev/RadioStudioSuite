@@ -1,0 +1,20 @@
+{
+  "name": "@ticeconnect/playout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.cjs",
+  "scripts": {
+    "build": "esbuild src/renderer.jsx --bundle --minify --outfile=dist/renderer.js --loader:.js=jsx",
+    "start": "electron .",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

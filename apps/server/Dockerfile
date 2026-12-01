@@ -1,7 +1,9 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY . .
-RUN npm ci && npm run build -w @ticeconnect/server && npm prune --omit=dev \
+RUN npm ci --workspace @ticeconnect/server --workspace @ticeconnect/protocol \
+    && npm run build -w @ticeconnect/server \
+    && npm prune --omit=dev --workspace @ticeconnect/server --workspace @ticeconnect/protocol \
     && mkdir -p /release/apps/server/src \
     && mv node_modules packages /release/ \
     && mv apps/server/package.json apps/server/dist /release/apps/server/ \

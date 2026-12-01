@@ -1,0 +1,14 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+async function invoke(channel, ...args) {
+  const result = await ipcRenderer.invoke(channel, ...args);
+  if (result.error) throw new Error(result.error);
+  return result.value;
+}
+
+contextBridge.exposeInMainWorld('playout', {
+  files: () => invoke('playout:files'),
+  status: () => invoke('playout:status'),
+  play: (deck, path) => invoke('playout:play', deck, path),
+  stop: deck => invoke('playout:stop', deck),
+});

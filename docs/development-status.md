@@ -15,3 +15,7 @@ L’association automatique et l’authentification des postes, les groupes et p
 Le prototype Rust/GStreamer lit et mixe deux fichiers locaux, applique un fondu et route une préécoute indépendante. Le test Linux vérifie les échantillons stéréo sur deux sorties WAV et les mesures de niveau. La sélection des sorties physiques est implémentée via l’inventaire GStreamer. Le routage WASAPI matériel, les scénarios de panne audio, le démarrage de l’agent en tant que service et les applications de studio restent à valider ou à développer.
 
 L’agent audio local accepte des commandes authentifiées sur la boucle locale et continue la lecture quand le client se déconnecte. Il fournit un état des lecteurs, le réglage de gain, la préécoute et un fichier de secours facultatif. Le test Linux couvre la reconnexion, le décodage défectueux, le basculement du secours et l’analyse des deux sorties.
+
+## Playout
+
+La première application de bureau React/Electron pilote l’agent local. Elle importe un conducteur local, permet de le réordonner et lance des fichiers sur les lecteurs A, B ou la préécoute. La lecture du moteur continue lorsque l’application se ferme. Les autres modules de studio et la synchronisation du conducteur restent à développer.

@@ -11,3 +11,5 @@ Node.js 24 et npm. Exécuter `npm ci`, `npm run build` et `npm test`.
 Démarrer le [serveur central avec Docker](docs/installation.md) et consulter le [contrat API](docs/api.md).
 
 Compiler et tester la [lecture audio locale](docs/audio-engine.md) avec Rust et GStreamer.
+
+Utiliser le [poste Playout](docs/playout.md) pour piloter l’agent audio depuis une fenêtre de bureau.

@@ -1,0 +1,91 @@
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { basename, extname, join } = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { sendCommand } = require('./agent.cjs');
+
+const page = join(__dirname, 'index.html');
+const pageUrl = pathToFileURL(page).href;
+const port = Number(process.env.RADIO_AGENT_PORT || 17652);
+const token = process.env.RADIO_AGENT_TOKEN || '';
+const decks = new Set(['a', 'b', 'cue']);
+
+function register(channel, handler) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    try {
+      if (event.senderFrame?.url !== pageUrl) throw new Error('Demande locale non autorisée.');
+      return { value: await handler(event, ...args) };
+    } catch (error) {
+      return { error: error.message };
+    }
+  });
+}
+
+function callAgent(command) {
+  if (!Number.isInteger(port) || port < 1 || port > 65_535 || token.length < 32) {
+    throw new Error('Vérifier RADIO_AGENT_PORT et RADIO_AGENT_TOKEN.');
+  }
+  return sendCommand({ port, token }, command);
+}
+
+register('playout:files', async event => {
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  const files = await dialog.showOpenDialog(owner, {
+    title: 'Ajouter des fichiers au conducteur',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Fichiers audio', extensions: ['wav', 'flac', 'mp3', 'ogg', 'opus', 'm4a', 'aac', 'aiff'] }],
+  });
+  return files.filePaths.map(path => ({
+    path, title: basename(path, extname(path)),
+  }));
+});
+
+register('playout:status', () => callAgent({ command: 'status' }));
+register('playout:play', (_, deck, path) => {
+  if (!decks.has(deck) || typeof path !== 'string' || path.length === 0 || path.length > 8192) {
+    throw new Error('Lecteur ou fichier invalide.');
+  }
+  return callAgent({ command: 'play', deck, path });
+});
+register('playout:stop', (_, deck) => {
+  if (!decks.has(deck)) throw new Error('Lecteur invalide.');
+  return callAgent({ command: 'stop', deck });
+});
+function openWindow() {
+  const window = new BrowserWindow({
+    title: 'TiceConnect · Playout',
+    width: 1360,
+    height: 900,
+    minWidth: 720,
+    minHeight: 640,
+    backgroundColor: '#111519',
+    webPreferences: {
+      preload: join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  window.loadFile(page).catch(error => {
+    console.error(error);
+    app.exit(1);
+  });
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const [window] = BrowserWindow.getAllWindows();
+    if (window?.isMinimized()) window.restore();
+    window?.focus();
+  });
+  app.whenReady().then(openWindow);
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) openWindow();
+  });
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
