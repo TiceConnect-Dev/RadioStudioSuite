@@ -1,0 +1,4 @@
+services:
+  server:
+    ports:
+      - "${RADIO_BIND_IP:-127.0.0.1}:${RADIO_HTTP_PORT:-8787}:3000"
