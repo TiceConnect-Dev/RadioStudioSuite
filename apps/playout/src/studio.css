@@ -193,3 +193,7 @@ tr.selected td { background: #203834; color: #d5f8ee; }
 .library-feedback details { overflow-wrap: anywhere; }
 .library-pagination { align-items: center; justify-content: flex-end; border-top: 1px solid var(--border); }
 .library-view { flex: 1; }
+
+.studio-encoder { display: grid; align-items: start; gap: 5px; }
+.studio-encoder p { color: var(--muted); font-size: .83rem; }
+.studio-encoder p.deck-error { margin: 0; color: #ffb6a1; }

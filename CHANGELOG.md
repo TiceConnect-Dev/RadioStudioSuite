@@ -13,3 +13,4 @@
 - Cartouchier avec trois banques locales, raccourcis et deux voies de lecture superposées au programme.
 - Horloge de studio en plein écran avec état du programme local, temps restant, prochain titre et décompte horaire.
 - Médiathèque locale avec import de dossiers, métadonnées audio, recherche et envoi vers le conducteur ou le casque.
+- Encodeur MP3 Icecast avec commande de diffusion, métadonnées et reconnexion indépendante de la lecture locale.

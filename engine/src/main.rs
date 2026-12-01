@@ -1,4 +1,5 @@
 mod agent;
+mod encoder;
 
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use gst::prelude::*;
@@ -133,7 +134,20 @@ struct Mix {
 
 impl Mix {
     fn new(channels: &[&str], output: &Output, devices: Option<&Devices>) -> Result<Self> {
-        let mut description = "audiomixer name=mixer ! audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=48000,channels=2 ! level name=meter interval=200000000 ! queue name=tail".to_string();
+        Self::with_feed(channels, output, devices, None)
+    }
+
+    fn with_feed(
+        channels: &[&str],
+        output: &Output,
+        devices: Option<&Devices>,
+        feed: Option<&str>,
+    ) -> Result<Self> {
+        let mut description = "audiomixer name=mixer ! audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=48000,channels=2 ! level name=meter interval=200000000".to_string();
+        if let Some(channel) = feed {
+            description.push_str(&format!(" ! tee name=feed feed. ! queue leaky=downstream max-size-buffers=12 ! interaudiosink channel={channel} sync=false async=false feed."));
+        }
+        description.push_str(" ! queue name=tail");
         for channel in channels {
             description.push_str(&format!(
                 " interaudiosrc channel={channel} ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! queue ! mixer."

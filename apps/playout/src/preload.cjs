@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('playout', {
   cartPlay: (id, path, gain) => invoke('playout:cart-play', id, path, gain),
   cartStop: id => invoke('playout:cart-stop', id),
   status: () => invoke('playout:status'),
+  streamStart: () => invoke('playout:stream-start'),
+  streamStop: () => invoke('playout:stream-stop'),
   play: (deck, path) => invoke('playout:play', deck, path),
   stop: deck => invoke('playout:stop', deck),
   autoStart: paths => invoke('playout:auto-start', paths),

@@ -13,3 +13,5 @@ Le test agent mesure aussi la présence simultanée de deux cartouches et des de
 Les tests Playout vérifient les décomptes de l’horloge et la sélection des sources programme. Avec l’agent local, ouvrir l’horloge, lancer le conducteur et fermer la fenêtre Playout. Vérifier la mise à jour des titres, puis arrêter l’agent et vérifier l’apparition de l’état inconnu.
 
 Les tests Playout vérifient l’import récursif d’une piste WAV, la durée extraite, le refus d’un fichier invalide, la déduplication et la conservation du média lors du retrait du catalogue.
+
+Avec Icecast et FFmpeg installés, exécuter `python3 engine/test_icecast.py engine/target/debug/ticeconnect-audio /usr/bin/icecast2 /usr/share/icecast2`. Le test lance un Icecast isolé sur la boucle locale, décode le flux et vérifie le signal, le titre et la reconnexion.

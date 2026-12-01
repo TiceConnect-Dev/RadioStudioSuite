@@ -33,3 +33,7 @@ Une fenêtre en lecture seule affiche l’heure du poste, les sources audio loca
 ## Médiathèque
 
 Le catalogue local de Playout lit les métadonnées, filtre les résultats et envoie les titres vers le conducteur ou la préécoute. Les imports de dossiers, la déduplication par chemin et la persistance du catalogue sont couverts par des tests. La médiathèque partagée et l’analyse audio approfondie restent à développer.
+
+## Encodeur
+
+L’agent peut envoyer le bus programme vers une destination Icecast en MP3. Le démarrage et l’arrêt sont commandés depuis Playout. Le test Linux décode le flux reçu, contrôle le titre publié sur Icecast et exerce une coupure suivie d’une reconnexion.

@@ -19,3 +19,5 @@ Le [cartouchier](docs/cart.md) partage le moteur local de Playout et ses sorties
 L’[horloge de studio](docs/clock.md) suit le moteur local dans une fenêtre plein écran.
 
 Importer et rechercher les fichiers de studio dans la [médiathèque locale](docs/library.md).
+
+Envoyer le bus programme vers un serveur de test avec l’[encodeur Icecast](docs/encoder.md).

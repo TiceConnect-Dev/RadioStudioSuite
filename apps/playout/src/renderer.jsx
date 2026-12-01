@@ -55,6 +55,29 @@ function Meter({ levels }) {
   </section>;
 }
 
+const encoderLabels = {
+  idle: 'À l’arrêt',
+  connecting: 'Connexion Icecast en cours',
+  streaming: 'Flux MP3 en cours',
+  retrying: 'Reconnexion en cours',
+};
+
+function Encoder({ encoder, busy, onCommand }) {
+  const running = encoder.state !== 'idle';
+  const label = encoder.requested && !running ? encoderLabels.connecting
+    : !encoder.requested && running ? 'Arrêt en cours' : encoderLabels[encoder.state];
+
+  return <section className="studio-encoder" aria-label="Encodeur Icecast">
+    <strong>Encodeur Icecast</strong>
+    <p role="status">{label}</p>
+    {encoder.error && <p className="deck-error">{encoder.error}</p>}
+    <button type="button" disabled={busy || (!encoder.requested && running)}
+      onClick={() => onCommand(encoder.requested ? controls.streamStop : controls.streamStart)}>
+      {encoder.requested ? 'Arrêter le flux' : 'Démarrer le flux'}
+    </button>
+  </section>;
+}
+
 function Deck({ reader, state, selected, online, available, busy, onCommand }) {
   const title = state?.path?.split(/[/\\]/).pop();
   const remaining = state?.duration_ms == null || state?.position_ms == null ?
@@ -257,6 +280,7 @@ function App() {
     }
     <footer className="studio-footer">
       <Meter levels={snapshot?.levels?.program} />
+      {snapshot?.encoder && <Encoder encoder={snapshot.encoder} busy={busy} onCommand={runCommand} />}
       <div className="fallback">
         <strong>Secours local</strong>
         <span>{!online ? 'Agent indisponible' : snapshot.fallback?.state === 'playing' ? 'En lecture' :

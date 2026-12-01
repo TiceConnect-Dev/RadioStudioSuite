@@ -1,4 +1,4 @@
-use crate::{Devices, Mix, Output, Playback};
+use crate::{encoder, Devices, Mix, Output, Playback};
 use anyhow::{ensure, Context, Result};
 use gstreamer::prelude::*;
 use serde::Deserialize;
@@ -17,6 +17,7 @@ pub struct Config {
     program: Output,
     headphones: Option<Output>,
     fallback: Option<PathBuf>,
+    icecast: Option<encoder::Config>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -53,6 +54,8 @@ const DECK_CHANNELS: [&str; 3] = ["deck-a", "deck-b", "cue"];
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 enum Command {
+    StreamStart,
+    StreamStop,
     CartPlay {
         id: String,
         path: PathBuf,
@@ -266,6 +269,7 @@ struct Cart {
 
 struct Agent {
     program: Mix,
+    encoder: Option<encoder::Encoder>,
     headphones: Option<Mix>,
     slots: [Slot; 3],
     carts: [Cart; 2],
@@ -288,6 +292,7 @@ impl Agent {
                         "cue": self.slots[2].snapshot(),
                     },
                     "levels": self.levels,
+                    "encoder": self.encoder.as_ref().map(encoder::Encoder::snapshot),
                     "automation": self.automation.snapshot(),
                     "carts": self.carts.iter().filter(|cart| !cart.id.is_empty())
                         .map(|cart| (cart.id.clone(), cart.slot.snapshot())).collect::<Map<_, _>>(),
@@ -295,6 +300,12 @@ impl Agent {
                     "headphones_error": self.headphones_error,
                     "fallback": self.fallback_path.as_ref().map(|_| self.fallback.snapshot()),
                 }))
+            }
+            Command::StreamStart | Command::StreamStop => {
+                self.encoder
+                    .as_ref()
+                    .context("Encodeur Icecast non configuré")?
+                    .set_wanted(matches!(command, Command::StreamStart));
             }
             Command::CartPlay { id, path, gain } => {
                 ensure!(
@@ -415,6 +426,7 @@ impl Agent {
                     *slot = Slot::default();
                 }
                 self.fallback = Slot::default();
+                self.encoder.take();
                 self.carts = Default::default();
             }
         }
@@ -509,6 +521,24 @@ impl Agent {
             }
             self.update_automation();
             self.update_fallback();
+            if let Some(encoder) = &self.encoder {
+                let preferred = self.automation.current.unwrap_or(0);
+                let title = [
+                    &self.slots[preferred],
+                    &self.slots[1 - preferred],
+                    &self.fallback,
+                ]
+                .iter()
+                .find(|slot| {
+                    slot.playback.as_ref().is_some_and(|deck| {
+                        deck.player.current_state() == gstreamer::State::Playing
+                    })
+                })
+                .and_then(|slot| slot.path.as_deref())
+                .and_then(std::path::Path::file_stem)
+                .and_then(std::ffi::OsStr::to_str);
+                encoder.set_title(title);
+            }
             match inbox.recv_timeout(Duration::from_millis(10)) {
                 Ok(request) => {
                     let shutdown = matches!(request.command, Command::Shutdown);
@@ -547,8 +577,15 @@ pub fn run(config: Config) -> Result<()> {
     } else {
         &PROGRAM_CHANNELS[..4]
     };
+    let encoder = config.icecast.map(encoder::Encoder::new).transpose()?;
     let mut agent = Agent {
-        program: Mix::new(program_channels, &config.program, devices.as_ref())?,
+        program: Mix::with_feed(
+            program_channels,
+            &config.program,
+            devices.as_ref(),
+            encoder.as_ref().map(|_| encoder::CHANNEL),
+        )?,
+        encoder,
         headphones: config
             .headphones
             .as_ref()

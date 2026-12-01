@@ -33,6 +33,8 @@ Ouvrir une connexion TCP vers `127.0.0.1` et envoyer un objet JSON UTF-8 suivi d
 | `auto_stop` | | Vide la file et rend les lecteurs au mode manuel, en laissant le titre en cours jouer |
 | `cart_play` | `id` alphanumérique avec tirets, `path`, `gain` entre 0 et 1 | Joue un fichier sur une des deux voies de cartouches du bus programme |
 | `cart_stop` | `id` | Arrête la cartouche identifiée |
+| `stream_start` | | Connecte une source à la destination Icecast configurée |
+| `stream_stop` | | Déconnecte l’encodeur et annule les nouvelles tentatives |
 | `status` | | Renvoie l’état des lecteurs, la position, la durée et les crêtes stéréo en dBFS |
 | `shutdown` | | Libère les lecteurs, termine les sorties et arrête le processus |
 
@@ -45,3 +47,5 @@ L’agent conserve la file automatique en mémoire et la fait avancer indépenda
 L’état `carts` expose la lecture et les erreurs par identifiant de cartouche. Les deux voies se superposent au programme et leur signal reste hors du bus de préécoute.
 
 L’agent actuel gère une session locale. Le service Windows, le cache du conducteur, la relance automatique et les essais sur cartes audio physiques sont suivis dans la [feuille de route](../ROADMAP.md).
+
+L’[encodeur Icecast](encoder.md) est une option de configuration de l’agent.

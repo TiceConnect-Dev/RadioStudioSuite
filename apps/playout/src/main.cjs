@@ -72,6 +72,8 @@ register('library:remove', (_, id) => {
 });
 
 register('playout:status', () => callAgent({ command: 'status' }));
+register('playout:stream-start', () => callAgent({ command: 'stream_start' }));
+register('playout:stream-stop', () => callAgent({ command: 'stream_stop' }));
 register('playout:play', (_, deck, path) => {
   if (!decks.has(deck) || typeof path !== 'string' || path.length === 0 || path.length > 8192) {
     throw new Error('Lecteur ou fichier invalide.');
