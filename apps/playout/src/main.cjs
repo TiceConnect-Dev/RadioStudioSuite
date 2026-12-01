@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const { basename, extname, join } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { sendCommand } = require('./agent.cjs');
+const { extensions, readLibrary, importTracks, removeTrack } = require('./library.cjs');
 
 const page = join(__dirname, 'index.html');
 const pageUrl = pathToFileURL(page).href;
@@ -11,6 +12,15 @@ let clockWindow;
 const port = Number(process.env.RADIO_AGENT_PORT || 17652);
 const token = process.env.RADIO_AGENT_TOKEN || '';
 const decks = new Set(['a', 'b', 'cue']);
+const libraryDatabase = () => join(app.getPath('userData'), 'library.json');
+const audioFilter = [{ name: 'Fichiers audio', extensions }];
+let libraryMutation = Promise.resolve();
+
+function mutateLibrary(operation) {
+  const result = libraryMutation.then(operation);
+  libraryMutation = result.catch(() => {});
+  return result;
+}
 
 function register(channel, handler, allowedPage = pageUrl) {
   ipcMain.handle(channel, async (event, ...args) => {
@@ -35,11 +45,30 @@ register('playout:files', async (event, single = false) => {
   const files = await dialog.showOpenDialog(owner, {
     title: single === true ? 'Choisir le fichier de la cartouche' : 'Ajouter des fichiers au conducteur',
     properties: single === true ? ['openFile'] : ['openFile', 'multiSelections'],
-    filters: [{ name: 'Fichiers audio', extensions: ['wav', 'flac', 'mp3', 'ogg', 'opus', 'm4a', 'aac', 'aiff'] }],
+    filters: audioFilter,
   });
   return files.filePaths.map(path => ({
     path, title: basename(path, extname(path)),
   }));
+});
+
+register('library:list', () => readLibrary(libraryDatabase()));
+register('library:import', async (event, folders) => {
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  const { filePaths } = await dialog.showOpenDialog(owner, folders === true ? {
+    title: 'Importer des dossiers audio',
+    properties: ['openDirectory', 'multiSelections'],
+  } : {
+    title: 'Importer des fichiers audio',
+    properties: ['openFile', 'multiSelections'],
+    filters: audioFilter,
+  });
+  if (filePaths.length === 0) return null;
+  return mutateLibrary(() => importTracks(libraryDatabase(), filePaths));
+});
+register('library:remove', (_, id) => {
+  if (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)) throw new Error('Titre invalide.');
+  return mutateLibrary(() => removeTrack(libraryDatabase(), id));
 });
 
 register('playout:status', () => callAgent({ command: 'status' }));

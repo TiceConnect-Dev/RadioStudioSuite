@@ -17,3 +17,5 @@ Utiliser le [poste Playout](docs/playout.md) pour piloter l’agent audio depuis
 Le [cartouchier](docs/cart.md) partage le moteur local de Playout et ses sorties.
 
 L’[horloge de studio](docs/clock.md) suit le moteur local dans une fenêtre plein écran.
+
+Importer et rechercher les fichiers de studio dans la [médiathèque locale](docs/library.md).

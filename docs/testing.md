@@ -11,3 +11,5 @@ Après compilation Rust, lancer `python3 engine/test_agent.py engine/target/debu
 Le test agent mesure aussi la présence simultanée de deux cartouches et des deux lecteurs sur la sortie programme. Il vérifie le refus d’une troisième cartouche, l’arrêt indépendant et l’isolation du signal de préécoute.
 
 Les tests Playout vérifient les décomptes de l’horloge et la sélection des sources programme. Avec l’agent local, ouvrir l’horloge, lancer le conducteur et fermer la fenêtre Playout. Vérifier la mise à jour des titres, puis arrêter l’agent et vérifier l’apparition de l’état inconnu.
+
+Les tests Playout vérifient l’import récursif d’une piste WAV, la durée extraite, le refus d’un fichier invalide, la déduplication et la conservation du média lors du retrait du catalogue.

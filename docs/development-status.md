@@ -29,3 +29,7 @@ L’onglet Cartouchier fournit trois banques locales et deux voies de lecture in
 ## Horloge de studio
 
 Une fenêtre en lecture seule affiche l’heure du poste, les sources audio locales et leur temps restant. Le décompte horaire, le prochain titre et le plein écran sont disponibles. La consultation continue après fermeture de la fenêtre Playout. Les états micro et antenne ainsi que la version web restent à intégrer.
+
+## Médiathèque
+
+Le catalogue local de Playout lit les métadonnées, filtre les résultats et envoie les titres vers le conducteur ou la préécoute. Les imports de dossiers, la déduplication par chemin et la persistance du catalogue sont couverts par des tests. La médiathèque partagée et l’analyse audio approfondie restent à développer.

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Cart from './Cart.jsx';
+import Library from './Library.jsx';
 import { useAgentStatus } from './useAgentStatus.js';
 
 const controls = window.playout;
+const moduleNames = { playout: 'Playout', cart: 'Cartouchier', library: 'Médiathèque' };
 const storageKey = 'ticeconnect.playout.conductor.v1';
 const readers = [
   { id: 'a', label: 'Lecteur A', detail: 'Programme' },
@@ -99,11 +101,13 @@ function App() {
   }, []);
 
   function updateConductor(next) {
-    setConductor(next);
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
+      setConductor(next);
+      return true;
     } catch {
       setActionError('Le conducteur n’a pas pu être enregistré sur ce poste.');
+      return false;
     }
   }
 
@@ -113,11 +117,18 @@ function App() {
       const files = await controls.files();
       if (files.length === 0) return;
       const entries = files.map(file => ({ ...file, id: crypto.randomUUID() }));
-      updateConductor([...conductor, ...entries]);
-      setSelection(entries[0].id);
+      if (updateConductor([...conductor, ...entries])) setSelection(entries[0].id);
     } catch (error) {
       setActionError(error.message);
     }
+  }
+
+  function addToConductor(track) {
+    setActionError('');
+    const entry = { id: crypto.randomUUID(), path: track.path, title: track.title };
+    if (!updateConductor([...conductor, entry])) return false;
+    setSelection(entry.id);
+    return true;
   }
 
   function moveSelection(direction) {
@@ -154,7 +165,7 @@ function App() {
     <header className="studio-header">
       <div className="branding">
         <div className="logo" aria-hidden="true"><i /><i /><i /><i /></div>
-        <div><span>TiceConnect Radio Suite</span><h1>{module === 'playout' ? 'Playout' : 'Cartouchier'}</h1></div>
+        <div><span>TiceConnect Radio Suite</span><h1>{moduleNames[module]}</h1></div>
       </div>
       <div className="studio-status">
         <span className={`programme ${online && programPlaying ? 'playing' : ''}`} aria-live="polite">
@@ -169,11 +180,16 @@ function App() {
     <nav className="studio-modules" aria-label="Modules du studio">
       <button type="button" aria-pressed={module === 'playout'} onClick={() => setModule('playout')}>Playout</button>
       <button type="button" aria-pressed={module === 'cart'} onClick={() => setModule('cart')}>Cartouchier</button>
+      <button type="button" aria-pressed={module === 'library'} onClick={() => setModule('library')}>Médiathèque</button>
       <button type="button" onClick={() => controls.openClock().catch(error => setActionError(error.message))}>
         Ouvrir l’horloge
       </button>
     </nav>
-    {module === 'cart' ? <Cart snapshot={snapshot} busy={busy} runCommand={runCommand} /> :
+    <div className="library-view" hidden={module !== 'library'}>
+      <Library snapshot={snapshot} busy={busy} runCommand={runCommand} addToConductor={addToConductor} />
+    </div>
+    {module === 'cart' && <Cart snapshot={snapshot} busy={busy} runCommand={runCommand} />}
+    {module === 'playout' &&
     <div className="workstation">
       <div className="decks">
         {readers.map(reader => <Deck key={reader.id} reader={reader}
