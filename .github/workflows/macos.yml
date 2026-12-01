@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-26
             arch: arm64
           - runner: macos-15-intel
             arch: x64
@@ -32,6 +32,7 @@ jobs:
         shell: bash
         run: |
           brew install gstreamer pkgconf
+          export MACOSX_DEPLOYMENT_TARGET=15.0
           export RUSTFLAGS="-Clink-arg=-Wl,-rpath,$(brew --prefix gstreamer)/lib -Clink-arg=-Wl,-rpath,$(brew --prefix glib)/lib"
           cargo build --release --locked --manifest-path engine/Cargo.toml
           python3 engine/test_audio.py engine/target/release/ticeconnect-audio
@@ -40,9 +41,10 @@ jobs:
         env:
           TARGET_ARCH: ${{ matrix.arch }}
         run: |
-          stage="$(mktemp -d)"
-          cp package.json package-lock.json "$stage/"
+          trap 'echo "::error::Empaquetage macOS interrompu à la ligne $LINENO"' ERR
+          stage="$RUNNER_TEMP/ticeconnect-stage"
           mkdir -p "$stage/apps/playout"
+          cp package.json package-lock.json "$stage/"
           cp -R apps/playout/package.json apps/playout/src apps/playout/dist "$stage/apps/playout/"
           npm ci --prefix "$stage" --workspace @ticeconnect/playout --omit=dev
           mv "$stage/node_modules" "$stage/apps/playout/node_modules"
