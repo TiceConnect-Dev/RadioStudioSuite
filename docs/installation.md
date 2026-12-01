@@ -35,6 +35,35 @@ La documentation de l’API est disponible sur `/docs`. Playout, Cartouchier et 
 
 ### Accès via Nginx Proxy Manager
 
-Démarrer avec `docker compose -f compose.yaml -f compose.npm.yaml up -d --build` et configurer le proxy vers `server:3000` avec TLS et prise en charge WebSocket. Nginx Proxy Manager doit rejoindre le réseau partagé `npm_internal`.
+Connecter Nginx Proxy Manager et le serveur au réseau Docker partagé `npm_internal`. Depuis le dépôt, démarrer avec `docker compose -f compose.portainer.yaml -f compose.npm.yaml up -d --wait`.
+
+Si la stack est collée dans l’éditeur Portainer, remplacer `networks: [default, backend]` du service `server` par :
+
+```yaml
+    networks:
+      default:
+      backend:
+      npm_internal:
+        aliases: [ticeconnect-radio-api]
+```
+
+Sous le bloc `networks:` à la racine du fichier, ajouter `npm_internal` au même niveau que `backend`, en gardant la configuration existante de `backend` :
+
+```yaml
+  npm_internal:
+    external: true
+```
+
+Dans **Proxy Hosts → Add Proxy Host**, renseigner les champs suivants :
+
+| Champ | Valeur |
+| --- | --- |
+| Domain Names | Ton domaine, par exemple `radio-api.example.org` |
+| Scheme | `http` |
+| Forward Hostname / IP | `ticeconnect-radio-api` |
+| Forward Port | `3000` |
+| Websockets Support | Activé |
+
+Dans l’onglet **SSL**, choisir le certificat du domaine et activer **Force SSL**. Une fois le nom résolu vers le proxy, ouvrir `https://radio-api.example.org/docs` avec ton domaine. Un accès via le proxy utilise le port Docker interne. La publication directe du port hôte est optionnelle.
 
 Pour mettre à jour, sauvegarder PostgreSQL, récupérer la révision cible, reconstruire ou tirer son image et relancer la stack. Vérifier la santé de l’API avant de rétablir les accès opérateurs.

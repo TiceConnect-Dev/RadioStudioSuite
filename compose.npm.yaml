@@ -1,6 +1,10 @@
 services:
   server:
-    networks: [default, backend, npm_internal]
+    networks:
+      default:
+      backend:
+      npm_internal:
+        aliases: [ticeconnect-radio-api]
 networks:
   npm_internal:
     external: true
